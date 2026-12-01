@@ -43,12 +43,23 @@ Frente británico. Elegido por ser el caso de libro de la niebla de mando:
 > Cifras y horas de esta sección son de memoria y deben verificarse con fuentes antes de
 > fijarlas en `data/`. Ver `docs/SOMME_1916.md`.
 
-### Rol del jugador (propuesta, pendiente de confirmar)
+### Rol del jugador (decidido)
 
-Comandante de **cuerpo** (corps) en un sector. La unidad mínima es el batallón, así que el
-jugador ve varias divisiones pero solo da órdenes a nivel brigada/batallón. Los demás
-cuerpos y el Estado Mayor del ejército son IA. El mapa estratégico se divide en frentes
-por sector.
+Comandante del **VIII Cuerpo** (Serre / Beaumont-Hamel). La unidad mínima es el batallón: el
+jugador ve varias divisiones pero da órdenes a nivel brigada/batallón. Los demás cuerpos y el
+Estado Mayor del ejército son IA. El mapa estratégico se divide en frentes por sector.
+La tragedia del 1 de julio en este sector es el punto de partida; lo que viene después depende del jugador.
+
+### Alcance: campaña completa (julio–noviembre 1916)
+
+El juego cubre la ofensiva entera como campaña, no solo el primer día. Una partida puede
+durar días de juego real. Consecuencias de diseño:
+
+1. **Guardado en cualquier momento** y autoguardado frecuente. Guardar = semilla + escenario + comandos (ver §6), con instantáneas periódicas para cargar rápido.
+2. **Escala de tiempo variable**: pausa, 1x, y avance acelerado en periodos tranquilos (retaguardia, lluvia, reorganización). Las alertas interrumpen el avance acelerado (ataque enemigo, línea cortada).
+3. **Ritmo de campaña**: ciclos de ofensiva → reorganización/reemplazos → nueva ofensiva. Fase de planificación por cada operación, con plantillas para no repetir trabajo (riesgo de tedio).
+4. **Persistencia de costo humano**: bajas, veteranos perdidos, moral y política acumulan entre operaciones.
+5. **Continuidad histórica**: el calendario real (batallas de Albert, Bazentin, Pozières, Flers-Courcelette, Ancre) marca objetivos y presión del alto mando; el resultado puede divergir.
 
 ## 5. Interfaz táctil (Linux)
 
@@ -77,7 +88,7 @@ Reglas:
 2. **Cola de eventos** ordenada por `(tiempo, secuencia)`. Mismo tiempo ⇒ orden de inserción ⇒ determinismo.
 3. **Todo efecto con retardo es un evento**: una orden despachada genera `order_arrived` en `now + retardo(canal, distancia)`, o `order_lost`.
 4. **Un único RNG con semilla** (`SimRng`) dentro de la simulación. Prohibido `randf()` global.
-5. **Entrada = comandos** (`issue_order`, ...) registrados con su tiempo. Estado final = semilla + escenario + lista de comandos ⇒ guardado y replay.
+5. **Entrada = comandos** (`issue_order`, ...) registrados con su tiempo. Estado final = semilla + escenario + lista de comandos ⇒ guardado y replay. En campañas largas se añaden instantáneas del estado (`get_state`/`set_state`) para no reproducir toda la historia al cargar.
 6. **Hash del registro de eventos** (`log_hash`) para detectar divergencias en tests.
 
 ## 7. Modelo de información (clave del juego)
@@ -109,4 +120,4 @@ que viajan por canales igual que las órdenes.
 - [x] Núcleo de simulación con cola de eventos, RNG y hash de registro
 - [x] Tests headless de determinismo y de orden con retardo
 - [x] Proyecto abre y corre en Godot 4.3 en Linux (headless)
-- [ ] Repo remoto privado (pendiente)
+- [x] Repo remoto: Philip-Mccoll-aux/Shot_At_Dawn

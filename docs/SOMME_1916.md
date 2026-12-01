@@ -20,11 +20,11 @@
 | Fricourt / Mametz | XV | Avance parcial |
 | Montauban | XIII | Mayor éxito del día |
 
-## Preguntas abiertas
+## Decisiones
 
-1. ¿Qué cuerpo/sector controla el jugador? (propuesta: VIII, tragedia clara; o XIII, más margen)
-2. ¿Escenario de un solo día o la ofensiva completa (julio–noviembre)?
-3. ¿Se puede jugar el lado alemán más adelante?
+1. Jugador: comandante del VIII Cuerpo.
+2. Alcance: ofensiva completa (julio–noviembre) como campaña.
+3. Pendiente: jugar el lado alemán más adelante.
 
 ## Fuentes a consultar
 
