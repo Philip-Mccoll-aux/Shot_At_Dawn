@@ -1,22 +1,29 @@
-# Shot at Dawn — Documento de diseño (v0.1)
+# Shot at Dawn — Documento de diseño (v0.2)
 
-RTS de la Primera Guerra Mundial para Linux, jugable solo con pantalla táctil.
+RTS 3D de la Primera Guerra Mundial para Linux, jugable solo con pantalla táctil.
 El jugador es un general con las restricciones de mando de la época. Tono lúgubre.
 El título alude a los fusilamientos por cobardía o deserción.
 
 ## 1. Idea central
 
-Un simulador de la **niebla de mando**. El jugador no ve el campo de batalla: ve los
-reportes que le llegan con retraso. No controla unidades: emite órdenes que viajan
-físicamente y pueden tardar, perderse o llegar obsoletas.
+Ves la batalla pero no puedes llegar a tiempo. El jugador observa un campo de batalla 3D
+inmersivo y ve morir a sus hombres, pero no controla unidades: emite órdenes que viajan
+físicamente y pueden tardar, perderse o llegar obsoletas. Lo que queda fuera de su vista
+(otros sectores, detrás de una loma, humo, lluvia, trincheras) lo conoce solo por reportes
+con retraso, y puede cambiar la cámara al área de un reporte.
+
+Referencia de experiencia: la cámara y la escala de *Napoleon: Total War*, con mecánicas
+distintas y mucho menos control directo del jugador.
 
 ## 2. Pilares
 
-1. **Las órdenes son objetos físicos.** Telégrafo, teléfono, corredor, paloma, bengala, silbato.
-2. **Niebla de información.** El mapa muestra lo último reportado, con su antigüedad.
-3. **Planificar antes, ejecutar después.** Fase previa con horarios, objetivos, artillería, logística.
-4. **Sin canal no hay control.** Un batallón fuera de alcance o con la línea cortada actúa solo (IA del líder de pelotón).
-5. **El costo humano es la mecánica central.** Moral, fatiga, bajas, reemplazos, disciplina, ejecuciones con costo político y moral.
+1. **Las órdenes son objetos físicos.** Telégrafo, teléfono, corredor, paloma, bengala, silbato. Se ven viajar en el mundo.
+2. **Ves, pero no llegas.** Impotencia como mecánica: la información visual es inmediata, la acción no.
+3. **Niebla parcial.** Se ve lo que está en línea de visión. El resto llega por reportes con antigüedad.
+4. **Planificar antes, ejecutar después.** Fase previa con horarios, objetivos, artillería, logística.
+5. **Sin canal no hay control.** Un batallón fuera de alcance o con la línea cortada actúa solo (IA del líder de pelotón).
+6. **El costo humano es la mecánica central.** Moral, fatiga, bajas, reemplazos, disciplina, ejecuciones con costo político y moral.
+7. **Inmersión sensorial.** Humo, barro, lluvia, luz de bengalas, sonido y atmósfera por sector.
 
 ## 3. Decisiones tomadas
 
@@ -27,16 +34,20 @@ físicamente y pueden tardar, perderse o llegar obsoletas.
 | Ambientación | Punto de partida histórico real; el desenlace depende del jugador. Otros generales son IA. |
 | Narrativa | Peso medio: cartas, informes, dilemas morales sin frenar el juego. |
 | Idiomas | Interfaz EN/ES. Cada facción habla su idioma original en reportes y diálogos. |
-| Motor | Godot 4 (GDScript). |
+| Motor | Godot 4.3+ (GDScript), renderizador de compatibilidad (OpenGL ES) en todos los niveles. |
+| Presentación | **3D**, cámara libre con zoom continuo de estratégico a compañía. |
+| Visibilidad | Línea de visión; el resto por reportes. Se puede saltar la cámara al área de un reporte. |
+| Hardware | Objetivo mínimo: **Raspberry Pi 4B 8 GB a 30 fps**; debe escalar a PC. |
+| Assets | Diseño agnóstico de modelos: los reales entran después, con primitivas como sustituto. |
 | Arquitectura | Simulación determinista separada del render, basada en cola de eventos con retardos. |
 
 ## 4. Escenario inicial: primer día del Somme (1 de julio de 1916)
 
-Frente británico. Elegido por ser el caso de libro de la niebla de mando:
+Frente británico. Elegido por ser el caso de libro del mando con información retrasada:
 
-- **Comunicaciones rotas**: los cables enterrados y de superficie quedan cortados por la contrabatería alemana; el avance depende de corredores y palomas.
+- **Comunicaciones rotas**: cables cortados por la contrabatería alemana; el avance depende de corredores y palomas.
 - **Barrera rodante adelantada a la infantería** y preparación de artillería de ~7 días que no destruyó toda la alambrada ni los refugios profundos.
-- **Información retrasada**: los reportes del frente llegan horas tarde y contradictorios; los altos mandos deciden a ciegas.
+- **Información retrasada**: los reportes llegan horas tarde y contradictorios.
 - **Minas** (Hawthorn Ridge, Lochnagar) detonadas minutos antes de la hora cero.
 - **Costo humano**: ~57 000 bajas británicas en un día.
 
@@ -46,78 +57,91 @@ Frente británico. Elegido por ser el caso de libro de la niebla de mando:
 ### Rol del jugador (decidido)
 
 Comandante del **VIII Cuerpo** (Serre / Beaumont-Hamel). La unidad mínima es el batallón: el
-jugador ve varias divisiones pero da órdenes a nivel brigada/batallón. Los demás cuerpos y el
-Estado Mayor del ejército son IA. El mapa estratégico se divide en frentes por sector.
-La tragedia del 1 de julio en este sector es el punto de partida; lo que viene después depende del jugador.
+jugador da órdenes a nivel brigada/batallón. Los demás cuerpos y el Estado Mayor del ejército
+son IA. El mapa se divide en frentes por sector. La tragedia del 1 de julio en este sector es
+el punto de partida; lo que viene después depende del jugador.
 
 ### Alcance: campaña completa (julio–noviembre 1916)
 
-El juego cubre la ofensiva entera como campaña, no solo el primer día. Una partida puede
-durar días de juego real. Consecuencias de diseño:
+La ofensiva entera como campaña; una partida puede durar días de juego real.
 
-1. **Guardado en cualquier momento** y autoguardado frecuente. Guardar = semilla + escenario + comandos (ver §6), con instantáneas periódicas para cargar rápido.
-2. **Escala de tiempo variable**: pausa, 1x, y avance acelerado en periodos tranquilos (retaguardia, lluvia, reorganización). Las alertas interrumpen el avance acelerado (ataque enemigo, línea cortada).
-3. **Ritmo de campaña**: ciclos de ofensiva → reorganización/reemplazos → nueva ofensiva. Fase de planificación por cada operación, con plantillas para no repetir trabajo (riesgo de tedio).
-4. **Persistencia de costo humano**: bajas, veteranos perdidos, moral y política acumulan entre operaciones.
-5. **Continuidad histórica**: el calendario real (batallas de Albert, Bazentin, Pozières, Flers-Courcelette, Ancre) marca objetivos y presión del alto mando; el resultado puede divergir.
+1. **Guardado en cualquier momento** y autoguardado frecuente (semilla + escenario + comandos, con instantáneas).
+2. **Escala de tiempo variable**: pausa, 1x y avance acelerado en periodos tranquilos. Las alertas interrumpen el avance acelerado.
+3. **Ritmo de campaña**: ofensiva → reorganización/reemplazos → nueva ofensiva, con plantillas de planificación (riesgo de tedio).
+4. **Persistencia del costo humano** entre operaciones.
+5. **Continuidad histórica**: el calendario real marca objetivos y presión del alto mando; el resultado puede divergir.
 
-## 5. Interfaz táctil (Linux)
+## 5. Interfaz y cámara (táctil, Linux)
 
-- Mapa estratégico por frentes; se selecciona uno para entrar a su batalla.
-- Joystick virtual para navegar, más arrastre con el dedo.
+- **Cámara libre** con zoom continuo: del mapa de frentes a un batallón en el campo. Pellizcar para zoom, arrastrar para mover, dos dedos para rotar/inclinar.
+- Joystick virtual opcional además del arrastre.
+- **Bandeja de reportes**: lista de reportes con antigüedad; tocar uno lleva la cámara a su área.
 - Menú táctil expandible: Comunicación, Artillería, Infantería, Logística, Disciplina.
 - Línea de tiempo inferior estilo Gantt para programar ataques y cañoneos por hora.
 - Botones ≥ 48 px. Gestos: tocar, mantener, arrastrar, pellizcar. Sin hover ni clic derecho.
-- Para desarrollo en escritorio, Godot emula toque desde el ratón (`emulate_touch_from_mouse`).
+- Desarrollo en escritorio: Godot emula toque desde el ratón.
 
-## 6. Arquitectura de simulación
+## 6. Arquitectura
 
-Objetivo: lógica testeable sin interfaz, partidas guardables y reproducibles.
+Objetivo: lógica testeable sin interfaz, partidas guardables y reproducibles. 2D/3D es solo la capa de vista.
 
 ```
-sim/    núcleo determinista (sin Nodes, sin escenas, sin tiempo real)
-ui/     vistas y entrada táctil; solo leen estado y emiten comandos
-scenes/ composición de Godot
-data/   escenarios, órdenes de batalla, tablas (JSON)
-tests/  pruebas headless del núcleo
+sim/      núcleo determinista (sin Nodes, sin escenas, sin tiempo real)
+view/     render 3D: terreno, multitudes, efectos, cámara; solo lee estado de sim/
+ui/       interfaz táctil; emite comandos hacia sim/
+scenes/   composición de Godot
+data/     escenarios, órdenes de batalla, tablas, registro de assets (JSON)
+assets/   modelos, texturas, audio (llegan después)
+tests/    pruebas headless del núcleo
 ```
 
-Reglas:
+Reglas de la simulación:
 
-1. **Tiempo de simulación entero** (segundos). El render nunca modifica estado; la UI avanza la simulación con `run_until(t)`.
-2. **Cola de eventos** ordenada por `(tiempo, secuencia)`. Mismo tiempo ⇒ orden de inserción ⇒ determinismo.
-3. **Todo efecto con retardo es un evento**: una orden despachada genera `order_arrived` en `now + retardo(canal, distancia)`, o `order_lost`.
-4. **Un único RNG con semilla** (`SimRng`) dentro de la simulación. Prohibido `randf()` global.
-5. **Entrada = comandos** (`issue_order`, ...) registrados con su tiempo. Estado final = semilla + escenario + lista de comandos ⇒ guardado y replay. En campañas largas se añaden instantáneas del estado (`get_state`/`set_state`) para no reproducir toda la historia al cargar.
-6. **Hash del registro de eventos** (`log_hash`) para detectar divergencias en tests.
+1. **Tiempo de simulación entero** (segundos). El render nunca modifica estado; avanza la sim con `run_until(t)`.
+2. **Cola de eventos** ordenada por `(tiempo, secuencia)` ⇒ determinismo.
+3. **Todo efecto con retardo es un evento**: una orden despachada genera `order_arrived` o `order_lost`.
+4. **Un único RNG con semilla** (`SimRng`). Prohibido `randf()` global dentro de `sim/`.
+5. **Entrada = comandos** registrados con su tiempo ⇒ guardado y replay, con instantáneas del estado.
+6. **Hash del registro de eventos** (`log_hash`) para detectar divergencias.
+7. **Lo visual no afecta la simulación.** Soldados individuales, animaciones y partículas usan su propio RNG no determinista.
 
-## 7. Modelo de información (clave del juego)
+## 7. Modelo de información
 
-Cada unidad tiene dos estados: **verdad** (la sim) y **creencia del jugador** (último reporte
-con `reported_at`). La UI solo dibuja creencias, con su antigüedad. Los reportes son eventos
-que viajan por canales igual que las órdenes.
+La sim guarda la **verdad**. El jugador percibe por dos vías:
 
-## 8. Plan de iteraciones
+- **Visión directa**: unidades y terreno dentro de línea de visión desde puestos de observación/posición de cámara, atenuada por distancia, humo, lluvia, noche y relieve.
+- **Reportes**: eventos que viajan por canales como las órdenes; fijan una creencia con `reported_at`.
+
+Lo no visible se dibuja como marcador de última posición conocida, con antigüedad.
+
+## 8. Rendering y rendimiento (resumen; detalle en `docs/RENDERING.md`)
+
+- **Multitudes**: la sim sigue batallones; los soldados visibles son instancias baratas (MultiMesh, impostores a distancia) cuyo número, formación y bajas dependen del estado del batallón.
+- **Terreno por chunks con LOD**, heightmap modificable (cráteres, trincheras).
+- **Tres niveles de calidad** (bajo/medio/alto) ajustan distancia de dibujado, densidad de soldados, sombras, partículas y escala de render.
+- **Spike en la Iteración 1**: terreno + multitud instanciada en la Pi 4B; si no llega a 30 fps se ajusta el diseño antes de seguir.
+
+## 9. Pipeline de assets
+
+- Formato de entrega: **glTF/GLB**. Las mallas STL son útiles para objetos estáticos (cañones, tanques, edificios) tras convertirlas en Blender (reducir polígonos, UV, texturas); no sirven directas para soldados animados. Revisar licencias.
+- **Registro por datos** (`data/assets.json`): tipo de unidad/objeto → modelo con 3 LOD; si falta, se dibuja una primitiva reconocible.
+- Convención fija de escala (1 unidad = 1 m), orientación y origen.
+
+## 10. Plan de iteraciones
 
 | # | Iteración | Entregable |
 |---|---|---|
-| 0 | Diseño y base | Este documento, repo, proyecto Godot, núcleo de simulación con tests |
-| 1 | Prototipo de mensajes | Mapa simple, puesto de mando, dos unidades; orden con retardo (corredor) y reporte con antigüedad |
-| 2 | Interfaz táctil base | Joystick, selector de frentes, menú expandible |
-| 3 | Telégrafo y comunicaciones | Líneas físicas, cortes, reparación, silbato con alcance |
-| 4 | Combate y artillería | Combate básico, horarios, barrera rodante, línea de tiempo |
+| 0 | Diseño y base | GDD, repo, proyecto Godot, núcleo de simulación con tests ✅ |
+| 1 | Mundo 3D mínimo y mensajes | Terreno chunked, cámara táctil, multitud instanciada, spike de rendimiento en Pi 4B, puesto de mando, dos unidades, orden con retardo (corredor) y reporte con antigüedad |
+| 2 | Interfaz táctil base | Joystick, bandeja de reportes, menú expandible, selector de frentes |
+| 3 | Comunicaciones | Telégrafo físico, cortes, reparación, silbato con alcance |
+| 4 | Combate y artillería | Combate, horarios, barrera rodante, línea de tiempo, cráteres |
 | 5 | Factor humano | Moral, fatiga, bajas, reemplazos, disciplina, fusilamientos |
 | 6 | Logística y terreno | Munición, ferrocarril, clima, barro, alambradas |
 | 7 | Campaña y narrativa | Varios frentes, objetivos, tono |
-| 8 | Pulido y contenido | Gas, tanques, aviones, balance, sonido, empaquetado Linux |
+| 8 | Pulido y contenido | Gas, tanques, aviones, assets finales, audio, balance, empaquetado Linux |
 
-**Riesgo principal**: que la planificación resulte tediosa. Validar en las iteraciones 1 y 4.
-
-## 9. Criterios de hecho de la Iteración 0
-
-- [x] GDD
-- [x] Estructura del repo
-- [x] Núcleo de simulación con cola de eventos, RNG y hash de registro
-- [x] Tests headless de determinismo y de orden con retardo
-- [x] Proyecto abre y corre en Godot 4.3 en Linux (headless)
-- [x] Repo remoto: Philip-Mccoll-aux/Shot_At_Dawn
+**Riesgos principales**
+1. Rendimiento en Pi 4B (validar en la Iteración 1).
+2. Planificación tediosa (validar en las iteraciones 1 y 4).
+3. Alcance: 3D inmersivo + campaña larga es mucho contenido; priorizar un sector bien hecho antes que varios flojos.
