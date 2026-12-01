@@ -11,6 +11,8 @@ func _init() -> void:
 	test_delayed_order_delivery()
 	test_determinism()
 	test_different_seed_diverges()
+	print("\nComunicaciones")
+	_failed += CommsTests.new().run()
 	print("\n%s" % ("TODO OK" if _failed == 0 else "FALLARON %d" % _failed))
 	quit(1 if _failed > 0 else 0)
 
