@@ -1,0 +1,70 @@
+class_name WorldView
+extends Node3D
+## Mundo 3D: terreno, luz, niebla, multitudes y cámara. Solo lee el estado de la sim.
+
+## Niveles de calidad (hipótesis para la Raspberry Pi 4B; se ajustan con el spike).
+const TIERS := [
+	{"name": "Low", "lod0": 350.0, "far": 1500.0, "fog": 0.0009, "shadows": false, "scale": 0.75, "soldier_mult": 0.4},
+	{"name": "Medium", "lod0": 600.0, "far": 2600.0, "fog": 0.0006, "shadows": false, "scale": 1.0, "soldier_mult": 0.7},
+	{"name": "High", "lod0": 900.0, "far": 3500.0, "fog": 0.0004, "shadows": true, "scale": 1.0, "soldier_mult": 1.0},
+]
+
+signal quality_changed(tier: int)
+
+var rect := DemoScenario.WORLD_RECT
+var height := TerrainHeight.new()
+var terrain := TerrainView.new()
+var crowd := CrowdView.new()
+var camera := RtsCamera.new()
+var tier: int = 1
+
+var _env := Environment.new()
+var _light := DirectionalLight3D.new()
+
+
+func build(seed_value: int = 1916) -> void:
+	height = TerrainHeight.new(seed_value)
+	terrain.build(height, rect)
+	add_child(terrain)
+	crowd.setup(TerrainView.make_height_texture(height, rect), rect)
+	add_child(crowd)
+
+	_env.background_mode = Environment.BG_COLOR
+	_env.background_color = Color(0.45, 0.46, 0.46)
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = Color(0.55, 0.56, 0.60)
+	_env.ambient_light_energy = 0.45
+	_env.fog_enabled = true
+	_env.fog_light_color = Color(0.50, 0.50, 0.49)
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = _env
+	add_child(we)
+
+	_light.rotation_degrees = Vector3(-38, 35, 0)
+	_light.light_color = Color(1.0, 0.92, 0.80)
+	_light.light_energy = 1.7
+	_light.directional_shadow_max_distance = 500.0
+	add_child(_light)
+
+	camera.bounds = rect
+	camera.height_fn = height.height_at
+	add_child(camera)
+	camera.focus_on(Vector2(600, 0), 450.0)
+	set_quality(tier)
+
+
+func set_quality(t: int) -> void:
+	tier = clampi(t, 0, TIERS.size() - 1)
+	var q: Dictionary = TIERS[tier]
+	terrain.set_lod0_range(q["lod0"])
+	camera.camera.far = q["far"]
+	_env.fog_density = q["fog"]
+	_light.shadow_enabled = q["shadows"]
+	if is_inside_tree():
+		get_viewport().scaling_3d_scale = q["scale"]
+	quality_changed.emit(tier)
+
+
+func ground_y(x: float, z: float) -> float:
+	return height.height_at(x, z)

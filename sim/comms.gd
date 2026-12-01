@@ -32,6 +32,7 @@ var lines: Dictionary = {}  # unit_id -> {intact, length, repairing, break_fract
 var belief: Dictionary = {}  # unit_id -> {pos, strength, status, observed_at, received_at}
 var inbox: Array = []  # reportes recibidos por el mando, en orden de llegada
 var commands: Array = []  # registro de comandos del jugador: {t, name, args}
+var sent_orders: Array = []  # lo que el jugador sabe que envió: {order_id, unit, kind, channel, sent_at}
 
 var _next_id: int = 1
 
@@ -94,11 +95,12 @@ func start() -> void:
 
 # ------------------------------------------------------------------ consultas
 
-func position_of(unit_id: StringName, t: int) -> Vector2:
+## `t` puede ser fraccionario para que la vista se mueva con fluidez.
+func position_of(unit_id: StringName, t: float) -> Vector2:
 	var u: Dictionary = units[unit_id]
 	if t >= u["arrive"] or u["arrive"] <= u["depart"]:
 		return u["to"]
-	var f := float(t - u["depart"]) / float(u["arrive"] - u["depart"])
+	var f := (t - float(u["depart"])) / float(u["arrive"] - u["depart"])
 	return (u["from"] as Vector2).lerp(u["to"], f)
 
 
@@ -122,7 +124,7 @@ func last_contact(unit_id: StringName) -> int:
 
 ## Resumen del estado para guardar/comparar en tests.
 func state_digest() -> int:
-	return hash([var_to_str(units), var_to_str(lines), var_to_str(belief), var_to_str(inbox)])
+	return hash([var_to_str(units), var_to_str(lines), var_to_str(belief), var_to_str(inbox), var_to_str(sent_orders)])
 
 
 # ------------------------------------------------------------------ comandos del jugador
@@ -166,6 +168,10 @@ func _issue_order(unit_id: StringName, kind: StringName, channel: StringName) ->
 		"issued_at": sim.now,
 		"channel": channel,
 	}
+	sent_orders.append({
+		"order_id": payload["order_id"], "unit": unit_id, "kind": kind,
+		"channel": channel, "sent_at": sim.now,
+	})
 	if channel == &"wire":
 		if line_intact(unit_id):
 			sim.schedule(WIRE_DELAY, &"order_arrive", payload)

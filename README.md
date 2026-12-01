@@ -1,6 +1,6 @@
 # Shot at Dawn
 
-RTS de la Primera Guerra Mundial para Linux, solo táctil. Simulador de la niebla de mando:
+RTS 3D de la Primera Guerra Mundial para Linux, solo táctil. Simulador de la niebla de mando:
 no ves el campo de batalla, ves reportes con retraso; no controlas unidades, emites órdenes que viajan.
 
 - Diseño: [docs/GDD.md](docs/GDD.md)
@@ -13,8 +13,11 @@ Godot 4.3+ (estándar, no .NET).
 ## Ejecutar
 
 ```bash
-godot --path .
+godot --path .                  # demo de la Iteración 1
 ```
+
+Controles: un dedo (o ratón) arrastra, dos dedos pellizcan/giran, rueda del ratón = zoom,
+WASD/QE como atajos de desarrollo. Detalles y medición de rendimiento en [docs/ITERACION_1.md](docs/ITERACION_1.md).
 
 ## Pruebas del núcleo (sin interfaz)
 
@@ -24,4 +27,4 @@ godot --headless --path . --script res://tests/run_tests.gd
 
 ## Estructura
 
-`sim/` núcleo determinista · `ui/` vistas y entrada táctil · `scenes/` · `data/` escenarios · `tests/`
+`sim/` núcleo determinista · `view/` render 3D · `ui/` interfaz táctil · `scenes/` · `data/` escenarios · `tests/`

@@ -175,7 +175,7 @@ absolver, castigar de otra forma o **fusilar al amanecer**.
 | # | Iteración | Entregable |
 |---|---|---|
 | 0 | Diseño y base | GDD, repo, proyecto Godot, núcleo de simulación con tests ✅ |
-| 1 | Mundo 3D mínimo y mensajes | Terreno chunked, cámara táctil, multitud instanciada, spike de rendimiento en Pi 4B, puesto de mando, dos unidades, orden con retardo (corredor) y reporte con antigüedad |
+| 1 | Mundo 3D mínimo y mensajes (construida; falta medir en la Pi, ver `docs/ITERACION_1.md`) | Terreno chunked, cámara táctil, multitud instanciada, spike de rendimiento en Pi 4B, puesto de mando, dos unidades, orden con retardo (corredor) y reporte con antigüedad |
 | 2 | Interfaz táctil base | Joystick, bandeja de reportes, menú expandible, selector de frentes |
 | 3 | Comunicaciones | Telégrafo físico, cortes, ambigüedad línea-cortada vs. sin-noticias, equipos de reparación, palomas, silbato con alcance |
 | 4 | Combate y artillería | Combate, horarios, barrera rodante, línea de tiempo, cráteres |
