@@ -6,11 +6,14 @@ El título alude a los fusilamientos por cobardía o deserción.
 
 ## 1. Idea central
 
-Ves la batalla pero no puedes llegar a tiempo. El jugador observa un campo de batalla 3D
-inmersivo y ve morir a sus hombres, pero no controla unidades: emite órdenes que viajan
-físicamente y pueden tardar, perderse o llegar obsoletas. Lo que queda fuera de su vista
-(otros sectores, detrás de una loma, humo, lluvia, trincheras) lo conoce solo por reportes
-con retraso, y puede cambiar la cámara al área de un reporte.
+Ves morir a tus hombres y, por las restricciones de las comunicaciones con el frente,
+no puedes hacer nada. El jugador observa un campo de batalla 3D inmersivo, pero no controla
+unidades: emite órdenes por canales físicos que tardan, se cortan o se pierden. Lo que queda
+fuera de su vista (otros sectores, detrás de una loma, humo, lluvia, trincheras) lo conoce
+solo por reportes, y puede cambiar la cámara al área de un reporte.
+
+Entre batallas, el jugador juzga a los desertores. Fusilarlos al amanecer es un recurso
+sensible: demasiado y hay motín; nada y la tropa deserta o se retira.
 
 Referencia de experiencia: la cámara y la escala de *Napoleon: Total War*, con mecánicas
 distintas y mucho menos control directo del jugador.
@@ -18,12 +21,13 @@ distintas y mucho menos control directo del jugador.
 ## 2. Pilares
 
 1. **Las órdenes son objetos físicos.** Telégrafo, teléfono, corredor, paloma, bengala, silbato. Se ven viajar en el mundo.
-2. **Ves, pero no llegas.** Impotencia como mecánica: la información visual es inmediata, la acción no.
-3. **Niebla parcial.** Se ve lo que está en línea de visión. El resto llega por reportes con antigüedad.
-4. **Planificar antes, ejecutar después.** Fase previa con horarios, objetivos, artillería, logística.
-5. **Sin canal no hay control.** Un batallón fuera de alcance o con la línea cortada actúa solo (IA del líder de pelotón).
-6. **El costo humano es la mecánica central.** Moral, fatiga, bajas, reemplazos, disciplina, ejecuciones con costo político y moral.
-7. **Inmersión sensorial.** Humo, barro, lluvia, luz de bengalas, sonido y atmósfera por sector.
+2. **Ves, pero no puedes actuar.** Ver la matanza sin poder intervenir por falta de canal. Impotencia como mecánica.
+3. **Niebla parcial.** Se ve lo que está en línea de visión. El resto llega por reportes.
+4. **Las líneas de comunicación son el recurso vital.** Se tienden, se protegen, se reparan; si se cortan y no las reparaste, estás ciego y mudo (ver §7).
+5. **Planificar antes, ejecutar después.** Fase previa con horarios, objetivos, artillería, logística.
+6. **Sin canal no hay control.** Un batallón fuera de alcance o con la línea cortada actúa solo (IA del líder de pelotón).
+7. **El costo humano es la mecánica central.** Moral, fatiga, bajas, reemplazos, disciplina y consejos de guerra tras cada batalla.
+8. **Inmersión sensorial.** Humo, barro, lluvia, luz de bengalas, sonido y atmósfera por sector.
 
 ## 3. Decisiones tomadas
 
@@ -105,14 +109,53 @@ Reglas de la simulación:
 6. **Hash del registro de eventos** (`log_hash`) para detectar divergencias.
 7. **Lo visual no afecta la simulación.** Soldados individuales, animaciones y partículas usan su propio RNG no determinista.
 
-## 7. Modelo de información
+## 7. Comunicaciones e información
 
 La sim guarda la **verdad**. El jugador percibe por dos vías:
 
-- **Visión directa**: unidades y terreno dentro de línea de visión desde puestos de observación/posición de cámara, atenuada por distancia, humo, lluvia, noche y relieve.
-- **Reportes**: eventos que viajan por canales como las órdenes; fijan una creencia con `reported_at`.
+- **Visión directa**: unidades y terreno dentro de línea de visión desde puestos de observación o la posición de cámara, atenuada por distancia, humo, lluvia, noche y relieve.
+- **Reportes**: llegan por canales con propiedades distintas.
 
-Lo no visible se dibuja como marcador de última posición conocida, con antigüedad.
+### Canales (la antigüedad depende del canal)
+
+| Canal | Retardo | Fallos |
+|---|---|---|
+| Telégrafo / teléfono (línea intacta) | casi instantáneo | línea cortada por artillería, sabotaje o desgaste |
+| Corredor | minutos a horas según distancia y terreno | muere, se pierde, llega tarde |
+| Paloma | demorada (ej. tanques hacia el mando) | derribada, extraviada, clima |
+| Bengala / silbato | inmediato pero muy corto alcance y código limitado | visibilidad, ruido, alcance |
+| Aviación (más adelante) | por vuelo | derribo, clima |
+
+Con la línea intacta el reporte llega sin retraso. El retraso aparece cuando se pierde el cable y hay que recurrir a corredores y palomas.
+
+### Línea cortada vs. falta de noticias
+
+**El juego no avisa que una línea está cortada.** Una línea cortada y un frente sin novedades
+se ven igual: silencio. El jugador debe discernir, y cada unidad muestra "último contacto hace X"
+en lugar de un estado inventado. Para salir de la duda hay costos reales:
+
+- enviar un corredor o paloma a preguntar (lento, arriesgado)
+- probar la línea con una señal (la falta de respuesta sigue siendo ambigua)
+- mandar una patrulla de reparación a revisar el tendido
+
+### Mantener las líneas
+
+Mecánica central: tender, enterrar, duplicar rutas, proteger tramos y reparar bajo fuego.
+Los equipos de telegrafistas y reparadores son un recurso limitado con bajas propias. La artillería
+enemiga corta líneas, sobre todo en preparación y contrabatería, y un jugador descuidado queda
+ciego y sin mando.
+
+Lo no visible se dibuja como último estado conocido con su antigüedad.
+
+## 7b. Disciplina y consejos de guerra
+
+Después de cada batalla, el jugador juzga a los desertores y cobardes detenidos. Sus opciones:
+absolver, castigar de otra forma o **fusilar al amanecer**.
+
+- **Fusilar mucho** → motín, caída de moral en la unidad y en las vecinas, presión política.
+- **No fusilar** → deserciones y retiradas sin orden en la siguiente batalla.
+- Cada caso trae contexto (historia del soldado, shell shock, rango, compañeros) con consecuencias narrativas y sistémicas.
+- El umbral exacto se equilibra en la Iteración 5.
 
 ## 8. Rendering y rendimiento (resumen; detalle en `docs/RENDERING.md`)
 
@@ -134,9 +177,9 @@ Lo no visible se dibuja como marcador de última posición conocida, con antigü
 | 0 | Diseño y base | GDD, repo, proyecto Godot, núcleo de simulación con tests ✅ |
 | 1 | Mundo 3D mínimo y mensajes | Terreno chunked, cámara táctil, multitud instanciada, spike de rendimiento en Pi 4B, puesto de mando, dos unidades, orden con retardo (corredor) y reporte con antigüedad |
 | 2 | Interfaz táctil base | Joystick, bandeja de reportes, menú expandible, selector de frentes |
-| 3 | Comunicaciones | Telégrafo físico, cortes, reparación, silbato con alcance |
+| 3 | Comunicaciones | Telégrafo físico, cortes, ambigüedad línea-cortada vs. sin-noticias, equipos de reparación, palomas, silbato con alcance |
 | 4 | Combate y artillería | Combate, horarios, barrera rodante, línea de tiempo, cráteres |
-| 5 | Factor humano | Moral, fatiga, bajas, reemplazos, disciplina, fusilamientos |
+| 5 | Factor humano | Moral, fatiga, bajas, reemplazos, consejos de guerra tras la batalla, fusilamientos, motín y deserción |
 | 6 | Logística y terreno | Munición, ferrocarril, clima, barro, alambradas |
 | 7 | Campaña y narrativa | Varios frentes, objetivos, tono |
 | 8 | Pulido y contenido | Gas, tanques, aviones, assets finales, audio, balance, empaquetado Linux |
