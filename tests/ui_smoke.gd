@@ -94,6 +94,16 @@ func _run() -> void:
 		"el poste de la rotura se ve caído solo si el corte está a la vista (corte visible: %s)" % str(seen))
 	check(demo._fallen_pole.get(&"bn1", -1) < 0, "la línea intacta mantiene todos sus postes en pie")
 
+	# Cielo: material de cielo y nubes que se pueden apagar
+	check(demo.world._env.background_mode == Environment.BG_SKY and demo.world._env.sky != null, "el fondo es un cielo")
+	check(is_equal_approx(float(demo.world._sky_mat.get_shader_parameter("coverage")), 0.6), "las nubes están encendidas por defecto")
+	demo.world.overrides["clouds"] = false
+	demo.world.set_quality(demo.world.tier)
+	check(float(demo.world._sky_mat.get_shader_parameter("coverage")) == 0.0, "apagar las nubes deja el degradado liso (más barato)")
+	demo.world.overrides.erase("clouds")
+	demo.world.set_quality(demo.world.tier)
+	check(demo.world.has_node("Border"), "hay una línea que marca el límite de la zona de operaciones")
+
 	# Cajones laterales
 	demo.drawer.open("reports")
 	check(demo.drawer.active() == "reports", "tocar «Reportes» abre su cajón")

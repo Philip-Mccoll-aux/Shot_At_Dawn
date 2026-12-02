@@ -17,6 +17,7 @@ var triangles_lod1: int = 0
 var _lod0: Array[MeshInstance3D] = []
 var _chunk_root := Node3D.new()  # todos los trozos cuelgan de aquí para poder ocultarlos juntos
 var _overview: MeshInstance3D  # el terreno entero en una sola malla, para el nivel de mapa
+var _surround: MeshInstance3D  # el terreno de alrededor, grueso, hasta el horizonte
 var _tint := FastNoiseLite.new()
 var _mat := StandardMaterial3D.new()
 
@@ -58,6 +59,11 @@ func build(h: TerrainHeight, rect: Rect2) -> void:
 	_overview.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_overview.visible = false
 	add_child(_overview)
+	_surround = MeshInstance3D.new()
+	_surround.mesh = make_surround(h, rect)
+	_surround.material_override = _mat
+	_surround.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_surround)
 
 
 func set_lod0_range(r: float) -> void:
@@ -141,6 +147,84 @@ func _make_overview(h: TerrainHeight, rect: Rect2, step: float) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## Terreno que rodea el mapa jugable, hasta `extent` metros, con celdas que crecen con la distancia.
+## Sin él el mapa flotaría en un vacío. La rejilla es irregular: los bordes del rectángulo jugable son
+## líneas de la rejilla (así no se pisa con los trozos) y a lo largo del borde hay un vértice cada ~125 m
+## para seguir el relieve. Las celdas dentro del rectángulo no existen. Unos 2 mil triángulos.
+func make_surround(h: TerrainHeight, rect: Rect2, extent: float = 3000.0) -> ArrayMesh:
+	var xs := _axis(rect.position.x, rect.end.x, extent, 125.0)
+	var zs := _axis(rect.position.y, rect.end.y, extent, 125.0)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var e := 30.0
+	var center := rect.get_center()
+	for z in zs:
+		for x in xs:
+			var y := h.height_at(x, z)
+			var hxp := h.height_at(x + e, z)
+			var hxm := h.height_at(x - e, z)
+			var hzp := h.height_at(x, z + e)
+			var hzm := h.height_at(x, z - e)
+			var nrm := Vector3(-(hxp - hxm) / (2.0 * e), 1.0, -(hzp - hzm) / (2.0 * e)).normalized()
+			var c := _surround_color(x, z, y)
+			# Lo lejano se funde hacia el tono de la calima (la niebla hace el resto)
+			var far_t := clampf((Vector2(x, z).distance_to(center) - 1000.0) / 2500.0, 0.0, 0.6)
+			colors.append(c.lerp(Color(0.46, 0.43, 0.37), far_t))
+			verts.append(Vector3(x, y, z))
+			normals.append(nrm)
+	var idx := PackedInt32Array()
+	var w := xs.size()
+	for j in zs.size() - 1:
+		for i in xs.size() - 1:
+			var inside: bool = xs[i] >= rect.position.x - 0.01 and xs[i + 1] <= rect.end.x + 0.01 \
+				and zs[j] >= rect.position.y - 0.01 and zs[j + 1] <= rect.end.y + 0.01
+			if inside:
+				continue
+			var a := j * w + i
+			idx.append_array([a, a + 1, a + w, a + 1, a + w + 1, a + w])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## Color del paisaje lejano: solo variaciones de gran escala. Con celdas de cientos de metros, el
+## ruido fino del terreno cercano se vería como vetas aleatorias (aliasing).
+func _surround_color(x: float, z: float, y: float) -> Color:
+	var mud := Color(0.31, 0.26, 0.20)
+	var chalk := Color(0.50, 0.46, 0.38)
+	var v := _tint.get_noise_2d(x * 0.12, z * 0.12) * 0.5 + 0.5
+	var c := mud.lerp(chalk, clampf((y - 55.0) / 50.0, 0.0, 0.7) * 0.8)
+	c = c.lerp(Color(0.29, 0.30, 0.20), clampf(v - 0.55, 0.0, 0.4))
+	return c
+
+
+## Coordenadas de un eje de la rejilla del terreno circundante: geométricas hacia fuera de `lo` y `hi`
+## y uniformes (cada `inner_step`) entre ambos.
+static func _axis(lo: float, hi: float, extent_from_center: float, inner_step: float) -> Array[float]:
+	var mid := (lo + hi) * 0.5
+	var out: Array[float] = []
+	var rings := [60.0, 150.0, 300.0, 500.0, 800.0, 1200.0, 1700.0, 2300.0, extent_from_center]
+	for k in range(rings.size() - 1, -1, -1):
+		out.append(lo - rings[k])
+	var n := maxi(int(ceil((hi - lo) / inner_step)), 1)
+	for k in n + 1:
+		out.append(lerpf(lo, hi, float(k) / n))
+	for k in rings.size():
+		out.append(hi + rings[k])
+	return out
+
+
+func surround_mesh() -> ArrayMesh:
+	return _surround.mesh as ArrayMesh
 
 
 func _tris(m: ArrayMesh) -> int:

@@ -21,6 +21,7 @@ func run() -> int:
 	test_layout()
 	test_props_view()
 	test_terrain_tricks()
+	test_surround_and_sky()
 	completed = true
 	return failed
 
@@ -253,4 +254,52 @@ func test_terrain_tricks() -> void:
 	check(AssetRegistry.triangles(ov) == nx * nx * 2, "la malla única del mapa tiene %d triángulos" % (nx * nx * 2))
 	tv.set_overview(false)
 	check(not tv.is_overview() and tv._chunk_root.visible, "al acercarse vuelven los trozos")
+	tv.free()
+
+
+func test_surround_and_sky() -> void:
+	check(WorldView.SKY_SHADER.get_mode() == Shader.MODE_SKY, "el cielo es un shader de cielo (solo se ejecuta en los píxeles sin geometría)")
+	var tiers_ok := true
+	for t: Dictionary in WorldView.TIERS:
+		if not t.has("clouds"):
+			tiers_ok = false
+	check(tiers_ok, "todos los niveles de calidad dicen si llevan nubes")
+	# Eje de la rejilla del terreno de alrededor
+	var ax := TerrainView._axis(-500.0, 2250.0, 3000.0, 125.0)
+	var mono := true
+	for i in ax.size() - 1:
+		if ax[i + 1] <= ax[i]:
+			mono = false
+	check(mono and absf(ax[0] - (-500.0 - 3000.0)) < 0.01 and absf(ax[ax.size() - 1] - (2250.0 + 3000.0)) < 0.01, "el eje de la rejilla crece sin saltos hasta el límite de 3 km")
+	check(ax.has(-500.0) and ax.has(2250.0), "los bordes del mapa jugable son líneas de la rejilla (no se pisa con los trozos)")
+	var steps_ok := true
+	for i in ax.size() - 1:
+		if ax[i + 1] - ax[i] > 760.0:
+			steps_ok = false
+	check(steps_ok, "ninguna celda del paisaje supera ~750 m (evita estiramientos)")
+	# Malla del paisaje
+	var tv := TerrainView.new()
+	var h := TerrainHeight.new(1916)
+	var rect := DemoScenario.WORLD_RECT
+	var m := tv.make_surround(h, rect)
+	var arr := m.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var tris := idx.size() / 3
+	check(tris > 800 and tris < 4000, "el paisaje tiene ~%d triángulos" % tris)
+	var inside := 0
+	for i in range(0, idx.size(), 3):
+		var c := (v[idx[i]] + v[idx[i + 1]] + v[idx[i + 2]]) / 3.0
+		if rect.has_point(Vector2(c.x, c.z)):
+			inside += 1
+	check(inside == 0, "ningún triángulo del paisaje cae dentro del mapa jugable")
+	var on_edge := 0
+	var exact := true
+	for p in v:
+		if absf(p.x - rect.position.x) < 0.01 and p.z >= rect.position.y and p.z <= rect.end.y:
+			on_edge += 1
+			if absf(p.y - h.height_at(p.x, p.z)) > 0.01:
+				exact = false
+	check(on_edge >= 15 and exact, "a lo largo del borde hay un vértice cada ~125 m con la altura real (%d)" % on_edge)
+	check(_digest({"m": v}) == _digest({"m": tv.make_surround(h, rect).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]}), "el paisaje es determinista")
 	tv.free()

@@ -768,7 +768,7 @@ func _refresh_card() -> void:
 ## Después de `--`:  --script="t,order,unit,kind,channel;t,patrol_line,unit"  --simto=SEG
 ## --shot=ruta  --lang=en  --select=bn2  --front=s2  --overview=1  --level=0|1|2
 ## --drawer=reports|unit|fronts|settings  --radial=tap|comm|art|inf|log|disc  --debug=1
-## --focus=x,z,dist  --pitch=grados  --stats=1 (imprime draw calls y primitivas y sale)  --perf-run=SEGUNDOS (mide fps de la demo completa)
+## --focus=x,z,dist  --pitch=grados  --yaw=grados  --stats=1 (imprime draw calls y primitivas y sale)  --perf-run=SEGUNDOS (mide fps de la demo completa)
 func _parse_test_args() -> void:
 	var a := {}
 	for s in OS.get_cmdline_user_args():
@@ -799,6 +799,9 @@ func _parse_test_args() -> void:
 		world.camera.focus_on(Vector2(float(p[0]), float(p[1])), float(p[2]))
 	if a.has("pitch"):
 		world.camera.pitch = deg_to_rad(float(a["pitch"]))
+		world.camera.focus_on(Vector2(world.camera.focus.x, world.camera.focus.z))
+	if a.has("yaw"):
+		world.camera.yaw = deg_to_rad(float(a["yaw"]))
 		world.camera.focus_on(Vector2(world.camera.focus.x, world.camera.focus.z))
 	if a.has("select"):
 		select_unit(StringName(a["select"]))

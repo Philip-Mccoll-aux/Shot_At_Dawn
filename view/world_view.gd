@@ -8,10 +8,12 @@ extends Node3D
 ## 1.0 contra 0.75 −5..10 fps, terreno cercano 900 m contra 350 m −3 fps; los soldados lejanos como
 ## impostor ganan +10 fps. `grade`: corrección de color (pasada de pantalla completa); `vignette`:
 ## viñeta (un cuadrado translúcido).
+const SKY_SHADER := preload("res://view/sky.gdshader")
+
 const TIERS := [
-	{"name": "Low", "lod0": 350.0, "far": 2500.0, "fog": 0.0009, "shadows": false, "scale": 0.75, "soldier_mult": 1.0, "blob": true, "lod2": 120.0, "grade": false, "vignette": false},
-	{"name": "Medium", "lod0": 500.0, "far": 3000.0, "fog": 0.0006, "shadows": false, "scale": 0.9, "soldier_mult": 1.0, "blob": true, "lod2": 150.0, "grade": true, "vignette": true},
-	{"name": "High", "lod0": 900.0, "far": 3500.0, "fog": 0.0004, "shadows": true, "scale": 1.0, "soldier_mult": 1.0, "blob": true, "lod2": 200.0, "grade": true, "vignette": true},
+	{"name": "Low", "lod0": 350.0, "far": 2500.0, "fog": 0.0009, "shadows": false, "scale": 0.75, "soldier_mult": 1.0, "blob": true, "lod2": 120.0, "grade": false, "vignette": false, "clouds": true},
+	{"name": "Medium", "lod0": 500.0, "far": 3000.0, "fog": 0.0006, "shadows": false, "scale": 0.9, "soldier_mult": 1.0, "blob": true, "lod2": 150.0, "grade": true, "vignette": true, "clouds": true},
+	{"name": "High", "lod0": 900.0, "far": 3500.0, "fog": 0.0004, "shadows": true, "scale": 1.0, "soldier_mult": 1.0, "blob": true, "lod2": 200.0, "grade": true, "vignette": true, "clouds": true},
 ]
 
 ## Qué hace falta dibujar a cada nivel de zoom de la cámara (0 mapa, 1 batalla, 2 escaramuza).
@@ -34,13 +36,15 @@ var crowd := CrowdView.new()
 var camera := RtsCamera.new()
 var tier: int = 1
 ## Ajustes sueltos que pisan el nivel de calidad (para aislar factores al medir):
-## claves "lod0", "far", "fog", "shadows", "scale", "blob", "lod2", "grade", "vignette".
+## claves "lod0", "far", "fog", "shadows", "scale", "blob", "lod2", "grade", "vignette", "clouds".
 var overrides: Dictionary = {}
 
 var _env := Environment.new()
 var _light := DirectionalLight3D.new()
 var _fog_base: float = 0.0009
 var _vignette := CanvasLayer.new()
+var _sky_mat := ShaderMaterial.new()
+var _t: float = 0.0
 
 
 func build(seed_value: int = 1916) -> void:
@@ -53,8 +57,12 @@ func build(seed_value: int = 1916) -> void:
 
 	# Ambiente: sol bajo y cálido contra un ambiente frío y gris. El contraste de temperatura de
 	# color hace que el relieve y los volúmenes se lean mejor con modelos sencillos.
-	_env.background_mode = Environment.BG_COLOR
-	_env.background_color = Color(0.46, 0.46, 0.45)
+	_sky_mat.shader = SKY_SHADER
+	var sky := Sky.new()
+	sky.sky_material = _sky_mat
+	_env.background_mode = Environment.BG_SKY
+	_env.sky = sky
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED  # el ambiente sale de un color, no del cielo
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_color = Color(0.50, 0.53, 0.60)
 	_env.ambient_light_energy = 0.55
@@ -72,6 +80,7 @@ func build(seed_value: int = 1916) -> void:
 	add_child(_light)
 
 	_make_vignette()
+	_add_border()
 	camera.bounds = rect
 	camera.height_fn = height.height_at
 	add_child(camera)
@@ -79,6 +88,48 @@ func build(seed_value: int = 1916) -> void:
 	camera.level_changed.connect(func(_l: int) -> void: apply_budget())
 	camera.focus_on(Vector2(600, 0), camera.zoom_levels[1]["distance"])
 	set_quality(tier)
+
+
+## Línea fina que marca el límite de la zona de operaciones (el terreno de fuera es solo paisaje).
+func _add_border() -> void:
+	var im := ImmediateMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.85, 0.78, 0.55, 0.5)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, mat)
+	var pts: Array[Vector2] = []
+	var step := 40.0
+	var x := rect.position.x
+	while x < rect.end.x:
+		pts.append(Vector2(x, rect.position.y))
+		x += step
+	var z := rect.position.y
+	while z < rect.end.y:
+		pts.append(Vector2(rect.end.x, z))
+		z += step
+	x = rect.end.x
+	while x > rect.position.x:
+		pts.append(Vector2(x, rect.end.y))
+		x -= step
+	z = rect.end.y
+	while z > rect.position.y:
+		pts.append(Vector2(rect.position.x, z))
+		z -= step
+	pts.append(pts[0])
+	for p in pts:
+		im.surface_add_vertex(Vector3(p.x, height.height_at(p.x, p.y) + 2.0, p.y))
+	im.surface_end()
+	var mi := MeshInstance3D.new()
+	mi.name = "Border"
+	mi.mesh = im
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_sky_mat.set_shader_parameter("now", _t)  # las nubes se desplazan despacio
 
 
 func _make_vignette() -> void:
@@ -136,6 +187,7 @@ func set_quality(t: int) -> void:
 		_env.adjustment_contrast = 1.07
 		_env.adjustment_saturation = 0.84  # paleta apagada: es una guerra de barro, no un cuadro de colores
 	_vignette.visible = q.get("vignette", false)
+	_sky_mat.set_shader_parameter("coverage", 0.6 if q.get("clouds", true) else 0.0)
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = q["scale"]
 	apply_budget()

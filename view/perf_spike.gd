@@ -38,6 +38,7 @@ func _ready() -> void:
 	if args.has("flat"): world.crowd.use_height = args["flat"] != "1"
 	if args.has("blob"): world.overrides["blob"] = args["blob"] == "1"
 	if args.has("grade"): world.overrides["grade"] = args["grade"] == "1"
+	if args.has("clouds"): world.overrides["clouds"] = args["clouds"] == "1"
 	if args.has("vignette"): world.overrides["vignette"] = args["vignette"] == "1"
 	if args.has("soldiers"): _soldiers_override = int(args["soldiers"])
 	add_child(world)
