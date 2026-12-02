@@ -76,6 +76,11 @@ var _no_fx := false  # solo para medir
 ## Soldados por segundo (tiempo real) con que caen los de una unidad que sufre bajas.
 var death_rate: float = 30.0
 var _shown_alive: Dictionary = {}  # id -> soldados dibujados (fraccionario: caen de a poco)
+var _ragged: Dictionary = {}  # id -> 0..1, cuánto se desordenó la ola al avanzar
+var _move_dir: Dictionary = {}  # id -> última dirección de avance
+const WAVE_COLUMNS := 50  # hombres por ola (cada soldado dibujado son 4)
+const WAVE_SPACING := 3.2  # metros entre soldados de una ola
+const WAVE_GAP := 25.0  # metros entre olas
 var _body_rng := RandomNumberGenerator.new()  # cosmético: no es el azar de la simulación
 var _perf_seconds: float = 0.0
 var _perf_start_ms: int = 0
@@ -353,7 +358,9 @@ func _build_world_objects() -> void:
 		var u: Dictionary = comms.units[id]
 		var form: Node3D
 		if comms.is_friendly(id):
-			form = world.crowd.add_formation(int(u["start_strength"]) / world.crowd.men_per_soldier, 2.2, 25, Color.WHITE, false)
+			# Olas largas, no bloques: cada compañía una línea, una detrás de otra.
+			form = world.crowd.add_formation(int(u["start_strength"]) / world.crowd.men_per_soldier, WAVE_SPACING, WAVE_COLUMNS,
+				Color.WHITE, false, "british_infantry", -PI * 0.5, WAVE_GAP)
 		else:
 			# Los alemanes: una línea larga a lo largo de su trinchera, mirando al oeste
 			form = world.crowd.add_formation(int(u["start_strength"]) / world.crowd.men_per_soldier, 3.0, 60, Color.WHITE, false,
@@ -769,14 +776,17 @@ func _sync_world(delta: float) -> void:
 		if int(ceil(now_shown)) < int(ceil(old)):
 			var at: Vector2 = comms.position_of(id, _clock)
 			for i in range(int(ceil(now_shown)), int(ceil(old))):
-				var off := CrowdView.slot_offset(form, i)
-				bodies.add_body(u.get("side", &"british"), at + Vector2(off.x, off.z), _body_rng.randf_range(0.0, TAU))
+				var off := CrowdView.lag_offset(form, i, world.height.height_at)
+				bodies.add_body(u.get("side", &"british"), at + off, _body_rng.randf_range(0.0, TAU))
 		_shown_alive[id] = now_shown
 		if seen:
 			var p := comms.position_of(id, _clock)
 			form.position = Vector3(p.x, 0, p.y)
 			CrowdView.set_alive(form, int(ceil(now_shown)))
-			CrowdView.set_walking(form, u["status"] == &"advancing" or u["status"] == &"retreating")
+			var walking: bool = u["status"] == &"advancing" or u["status"] == &"retreating"
+			CrowdView.set_walking(form, walking)
+			if friendly:
+				_update_ragged(id, form, p, walking, delta)
 			var down := 0.0
 			if u["status"] == &"pinned" or u.get("crawling", false):
 				down = 1.0  # pegados al suelo
@@ -819,6 +829,21 @@ func _sync_world(delta: float) -> void:
 	var r := clampf(world.camera.distance * 0.03, 14.0, 130.0)
 	_select_ring.position = _ground(sp, 2.0)
 	_select_ring.scale = Vector3(r, 1.0, r)
+
+
+## Al avanzar, la ola se desordena poco a poco (cada soldado a su paso y según el terreno); si se clavan
+## en el suelo se quedan donde estaban; parados en la trinchera vuelven a cerrar la línea.
+func _update_ragged(id: StringName, form: Node3D, p: Vector2, walking: bool, delta: float) -> void:
+	var u: Dictionary = comms.units[id]
+	var ahead: Vector2 = comms.position_of(id, _clock + 20.0) - p
+	if ahead.length() > 1.0:
+		_move_dir[id] = ahead.normalized()
+	var stuck: bool = u["status"] == &"pinned" or u.get("crawling", false)
+	var cur: float = _ragged.get(id, 0.0)
+	var target: float = 1.0 if walking else (cur if stuck else 0.0)
+	cur = move_toward(cur, target, delta * (0.35 if target > cur else 0.12))
+	_ragged[id] = cur
+	CrowdView.set_ragged(form, cur, _move_dir.get(id, Vector2.RIGHT))
 
 
 func _update_map_labels() -> void:

@@ -310,7 +310,17 @@ func _color_at(x: float, z: float, y: float, concavity: float, up: float) -> Col
 	var steep := clampf((0.93 - up) * 9.0, 0.0, 1.0)  # 0 = llano, 1 = pendiente
 	var c := mud.lerp(chalk, clampf(steep * 0.9 + clampf((y - 62.0) / 40.0, 0.0, 1.0) * 0.35, 0.0, 0.85))
 	c = c.lerp(grass, clampf(v - 0.45, 0.0, 0.55) * (1.0 - steep))
-	c = c.lerp(burnt, clampf((w - 0.62) * 3.0, 0.0, 0.7))
+	# Retaguardia británica: campos de labor en verano (trigo, pasto, barbecho) en parcelas, lejos de
+	# lo peor del bombardeo. Se apagan hacia el frente.
+	var rear := clampf((800.0 - x) / 260.0, 0.0, 1.0)
+	if rear > 0.0:
+		var fx := x * 0.94 + z * 0.34
+		var fz := -x * 0.34 + z * 0.94
+		var cell := Vector2i(int(floor(fx / 140.0)), int(floor(fz / 95.0)))
+		var pick := posmod(cell.x * 73856093 ^ cell.y * 19349663, 5)
+		var field: Color = [Color(0.36, 0.38, 0.20), Color(0.52, 0.47, 0.28), Color(0.31, 0.34, 0.18), Color(0.42, 0.36, 0.25), Color(0.47, 0.45, 0.26)][pick]
+		c = c.lerp(field, rear * 0.75 * (1.0 - steep * 0.6))
+	c = c.lerp(burnt, clampf((w - 0.62) * 3.0, 0.0, 0.7) * (1.0 - rear * 0.7))
 	var ao := clampf(1.0 + concavity * 0.12, 0.62, 1.12)
 	var lum := (c.r + c.g + c.b) / 3.0
 	c = Color(lerpf(lum, c.r, 0.85), lerpf(lum, c.g, 0.85), lerpf(lum, c.b, 0.85))  # un poco menos saturado

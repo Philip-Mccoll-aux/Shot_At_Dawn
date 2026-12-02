@@ -6,6 +6,8 @@ extends Node3D
 
 const PROP_SHADER := preload("res://view/prop.gdshader")
 const DECAL_SHADER := preload("res://view/ground_decal.gdshader")
+const DRAPE_SHADER := preload("res://view/ground_drape.gdshader")
+const ROAD_COLOR := Color(0.62, 0.57, 0.47)
 const LOD_SWITCH := 170.0  # metros a los que los modelos con dos niveles pasan al simple
 ## Godot mide el rango de visibilidad por objeto entero, no por instancia: cada tipo se parte en celdas
 ## espaciales (como los chunks del terreno) para que la distancia se mida a cada celda y no al conjunto.
@@ -17,6 +19,7 @@ const RANGES := {
 	"trench": 700.0, "barbed_wire": 520.0, "sandbags": 450.0, "dead_tree": 900.0,
 	"telegraph_pole": 1100.0, "field_gun": 1400.0, "howitzer": 1400.0, "machine_gun": 380.0,
 	"lorry": 1200.0, "crates": 420.0, "tank_mk1": 1400.0, "crater": 650.0,
+	"tree": 1300.0, "stump": 500.0, "hedge": 800.0, "ruin": 1200.0, "spoil": 1000.0, "road": 900.0,
 }
 
 var instance_count: int = 0
@@ -39,12 +42,20 @@ func build(layout: Dictionary, height: TerrainHeight, height_tex: Texture2D, rec
 			continue
 		if key == "crater":
 			_build_craters(entries, height_tex, rect)
+		elif key == "road":
+			_build_roads(entries, height_tex, rect)
 		else:
 			_build_props(key, entries, height)
 
 
-static func _cell_of(p: Vector2) -> Vector2i:
-	return Vector2i(int(floor(p.x / CELL)), int(floor(p.y / CELL)))
+## El paisaje (árboles, setos, ruinas, caminos) se ve de lejos y es barato por instancia: celdas más
+## grandes = menos llamadas de dibujo.
+const LANDSCAPE := ["tree", "stump", "hedge", "ruin", "spoil", "road"]
+const LANDSCAPE_CELL := 560.0
+
+
+static func _cell_of(p: Vector2, size: float = CELL) -> Vector2i:
+	return Vector2i(int(floor(p.x / size)), int(floor(p.y / size)))
 
 
 func _build_props(key: String, entries: Array, height: TerrainHeight) -> void:
@@ -59,11 +70,12 @@ func _build_props(key: String, entries: Array, height: TerrainHeight) -> void:
 		var s: float = e.get("scale", 1.0)
 		var basis := Basis(Vector3.UP, e["yaw"]) * Basis.from_scale(Vector3(s, s, s))
 		xforms.append(Transform3D(basis, Vector3(p.x, height.height_at(p.x, p.y), p.y)))
-		var c := _cell_of(p)
+		var c := _cell_of(p, LANDSCAPE_CELL if key in LANDSCAPE else CELL)
 		if not cells.has(c):
 			cells[c] = []
 		cells[c].append(i)
-	var far: float = RANGES.get(key, 800.0) + CELL_MARGIN
+	var margin := 400.0 if key in LANDSCAPE else CELL_MARGIN  # media diagonal de la celda
+	var far: float = RANGES.get(key, 800.0) + margin
 	var pole_slots: Dictionary = {}  # índice de entrada -> [mm, slot]
 	for cell: Vector2i in cells:
 		var idxs: Array = cells[cell]
@@ -141,6 +153,72 @@ func _build_craters(entries: Array, height_tex: Texture2D, rect: Rect2) -> void:
 		cell_count += 1
 		triangle_estimate += idxs.size() * tris
 	instance_count += entries.size()
+
+
+## Caminos: tramos de franja pintada (7 m, se solapan con el siguiente) que siguen el suelo vértice a vértice.
+func _build_roads(entries: Array, height_tex: Texture2D, rect: Rect2) -> void:
+	var mesh := _make_road_mesh()
+	var tris := (mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	var cells: Dictionary = {}
+	for i in entries.size():
+		var c := _cell_of(entries[i]["pos"], LANDSCAPE_CELL)
+		if not cells.has(c):
+			cells[c] = []
+		cells[c].append(i)
+	var mat := ShaderMaterial.new()
+	mat.shader = DRAPE_SHADER
+	mat.set_shader_parameter("height_tex", height_tex)
+	mat.set_shader_parameter("terrain_origin", rect.position)
+	mat.set_shader_parameter("terrain_size", rect.size)
+	for cell: Vector2i in cells:
+		var idxs: Array = cells[cell]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = idxs.size()
+		for k in idxs.size():
+			var e: Dictionary = entries[idxs[k]]
+			var p: Vector2 = e["pos"]
+			mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, e["yaw"]), Vector3(p.x, 0, p.y)))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "road_%d_%d" % [cell.x, cell.y]
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.extra_cull_margin = 80.0
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = RANGES["road"] + 400.0
+		add_child(mmi)
+		cell_count += 1
+		triangle_estimate += idxs.size() * tris
+	instance_count += entries.size()
+
+
+## Franja de 7 x 5 m a lo largo de X: centro claro y bordes que se funden con el suelo.
+func _make_road_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var across := [[-2.6, 0.0], [-1.6, 0.8], [1.6, 0.8], [2.6, 0.0]]
+	var segs := 3
+	for i in segs + 1:
+		var x := -3.6 + 7.2 * float(i) / segs
+		for a: Array in across:
+			verts.append(Vector3(x, 0, a[0]))
+			var c := ROAD_COLOR
+			c.a = a[1]
+			cols.append(c)
+	for i in segs:
+		for j in 3:
+			var a := i * 4 + j
+			idx.append_array([a, a + 4, a + 5, a, a + 5, a + 1])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return m
 
 
 ## Disco de 3 anillos: centro de barro oscuro, pared húmeda y labio claro de tierra removida.

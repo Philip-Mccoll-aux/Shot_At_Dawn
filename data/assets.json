@@ -118,5 +118,45 @@
     ],
     "fallback": "german_fallen",
     "notes": "Soldado caído. LOD0 <= 140 tris, LOD1 <= 40 tris."
+  },
+  "tree": {
+    "lods": [
+      "procedural:tree",
+      "procedural:tree"
+    ],
+    "fallback": "tree",
+    "notes": "Árbol vivo de retaguardia. LOD0 <= 80 tris, LOD1 <= 24."
+  },
+  "stump": {
+    "lods": [
+      "procedural:stump",
+      "procedural:stump"
+    ],
+    "fallback": "stump",
+    "notes": "Tocón astillado cerca del frente."
+  },
+  "hedge": {
+    "lods": [
+      "procedural:hedge",
+      "procedural:hedge"
+    ],
+    "fallback": "hedge",
+    "notes": "Tramo de seto de 8 m."
+  },
+  "ruin": {
+    "lods": [
+      "procedural:ruin",
+      "procedural:ruin"
+    ],
+    "fallback": "ruin",
+    "notes": "Casa en ruinas (pueblos)."
+  },
+  "spoil": {
+    "lods": [
+      "procedural:spoil",
+      "procedural:spoil"
+    ],
+    "fallback": "spoil",
+    "notes": "Lomo de tiza junto a las trincheras."
   }
 }

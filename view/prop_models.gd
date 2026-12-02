@@ -18,6 +18,11 @@ const BUDGET := {
 	"trench": [130, 30],
 	"dead_tree": [80, 80],
 	"crates": [50, 50],
+	"tree": [80, 24],
+	"stump": [40, 40],
+	"hedge": [24, 24],
+	"ruin": [70, 30],
+	"spoil": [12, 12],
 }
 
 const WOOD := Color(0.36, 0.28, 0.19)
@@ -31,6 +36,12 @@ const SANDBAG := Color(0.47, 0.42, 0.30)
 const CANVAS := Color(0.45, 0.43, 0.32)
 const TANK_HULL := Color(0.39, 0.40, 0.32)
 const TRACK := Color(0.27, 0.24, 0.20)
+const LEAF := Color(0.29, 0.35, 0.19)
+const LEAF_DARK := Color(0.21, 0.27, 0.14)
+const BARK := Color(0.27, 0.22, 0.17)
+const CHALK := Color(0.80, 0.77, 0.68)
+const BRICK := Color(0.55, 0.37, 0.29)
+const STONE := Color(0.68, 0.65, 0.58)
 
 const YAW90 := Basis(Vector3.UP, PI / 2.0)  # lleva el eje Z local a X (ruedas)
 
@@ -53,6 +64,11 @@ static func build(key: String, lod: int) -> ArrayMesh:
 		"trench": return _trench(l)
 		"dead_tree": return _dead_tree()
 		"crates": return _crates()
+		"tree": return _tree(l)
+		"stump": return _stump()
+		"hedge": return _hedge()
+		"ruin": return _ruin(l)
+		"spoil": return _spoil()
 	return null
 
 
@@ -224,3 +240,60 @@ static func _crates() -> ArrayMesh:
 	m.add_box(Vector3(0.95, 0.25, 0.1), Vector3(0.7, 0.5, 0.5), WOOD.lightened(0.05))
 	m.add_box(Vector3(0, 0.61, 0), Vector3(0.92, 0.04, 0.72), BLACK)
 	return m.build()
+
+
+# ------------------------------------------------------------------ paisaje
+
+## Árbol vivo de la retaguardia (verano de 1916): tronco y dos copas facetadas, unos 10 m.
+static func _tree(lod: int) -> ArrayMesh:
+	var m := _lp(5.0)
+	if lod == 0:
+		m.add_frustum(Vector3.ZERO, 0.35, 0.22, 4.0, 6, BARK)
+		m.add_frustum(Vector3(0, 3.2, 0), 2.9, 1.7, 3.4, 7, LEAF_DARK)
+		m.add_frustum(Vector3(0.2, 6.6, -0.1), 1.8, 0.25, 3.0, 7, LEAF)
+	else:
+		m.add_box(Vector3(0, 1.8, 0), Vector3(0.5, 3.6, 0.5), BARK)
+		m.add_box(Vector3(0, 6.2, 0), Vector3(4.6, 6.0, 4.6), LEAF_DARK, Basis(Vector3.UP, 0.4), 0.35)
+	return m.build()
+
+
+## Tocón astillado: lo que deja la artillería de un árbol cerca del frente.
+static func _stump() -> ArrayMesh:
+	var m := _lp(1.2)
+	m.add_frustum(Vector3.ZERO, 0.45, 0.32, 1.3, 6, Color(0.30, 0.25, 0.20))
+	m.add_box(Vector3(0.12, 1.6, 0.0), Vector3(0.16, 0.8, 0.14), Color(0.42, 0.36, 0.28), Basis(Vector3.BACK, -0.25), 0.3)
+	m.add_box(Vector3(-0.15, 1.45, 0.1), Vector3(0.12, 0.5, 0.12), Color(0.40, 0.34, 0.27), Basis(Vector3.BACK, 0.3), 0.3)
+	return m.build()
+
+
+## Tramo de seto de 8 m a lo largo de X.
+static func _hedge() -> ArrayMesh:
+	var m := _lp(1.4)
+	m.add_box(Vector3(0, 0.75, 0), Vector3(8.0, 1.5, 1.5), LEAF_DARK, Basis.IDENTITY, 0.7)
+	m.add_box(Vector3(1.2, 1.5, 0.1), Vector3(3.5, 0.6, 1.0), LEAF, Basis(Vector3.UP, 0.08), 0.6)
+	return m.build()
+
+
+## Casa en ruinas: muros rotos a distintas alturas y un montón de escombro.
+static func _ruin(lod: int) -> ArrayMesh:
+	var m := _lp(3.0)
+	if lod == 0:
+		m.add_box(Vector3(0, 1.8, -3.0), Vector3(7.0, 3.6, 0.5), STONE)  # fachada
+		m.add_box(Vector3(-2.4, 4.3, -3.0), Vector3(2.0, 1.4, 0.5), STONE, Basis.IDENTITY, 0.5)  # hastial roto
+		m.add_box(Vector3(-3.3, 1.2, 0.0), Vector3(0.5, 2.4, 5.5), BRICK)  # medianera
+		m.add_box(Vector3(3.3, 0.6, -1.0), Vector3(0.5, 1.2, 3.5), BRICK.darkened(0.1))
+		m.add_box(Vector3(1.0, 0.45, 0.8), Vector3(4.5, 0.9, 3.6), Color(0.50, 0.45, 0.38), Basis(Vector3.UP, 0.3), 0.45)  # escombro
+		m.add_box(Vector3(-1.0, 0.25, 2.0), Vector3(1.0, 0.5, 0.7), WOOD_DARK, Basis(Vector3.UP, 0.8))  # viga caída
+	else:
+		m.add_box(Vector3(0, 1.8, -3.0), Vector3(7.0, 3.6, 0.5), STONE)
+		m.add_box(Vector3(-3.3, 1.2, 0.0), Vector3(0.5, 2.4, 5.5), BRICK)
+		m.add_box(Vector3(1.0, 0.45, 0.8), Vector3(4.5, 0.9, 3.6), Color(0.50, 0.45, 0.38), Basis(Vector3.UP, 0.3), 0.45)
+	return m.build()
+
+
+## Tierra de tiza sacada al cavar: el lomo blanco que delata cada trinchera del Somme desde el aire.
+static func _spoil() -> ArrayMesh:
+	var m := _lp(0.5)
+	m.add_box(Vector3(0, 0.3, 0), Vector3(6.4, 0.6, 2.4), CHALK, Basis.IDENTITY, 0.45)
+	return m.build()
+

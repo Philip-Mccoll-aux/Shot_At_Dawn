@@ -41,8 +41,10 @@ func triangles_per_soldier(asset_key: String = "british_infantry") -> int:
 ## Devuelve el nodo que se mueve (posición xz).
 ## `facing`: hacia dónde mira la formación (por defecto -PI/2 = hacia +X, hacia el enemigo; los alemanes,
 ## PI/2, hacia el oeste).
+## `wave_gap` > 0: en vez de un bloque, olas (cada fila es una ola larga, separada de la siguiente
+## `wave_gap` metros y desplazada medio puesto), como se avanzaba en 1916.
 func add_formation(count: int, spacing: float, columns: int, tint: Color, walking: bool,
-		asset_key: String = "british_infantry", facing: float = -PI * 0.5) -> Node3D:
+		asset_key: String = "british_infantry", facing: float = -PI * 0.5, wave_gap: float = 0.0) -> Node3D:
 	var form := Node3D.new()
 	var rng := RandomNumberGenerator.new()  # visual: no es el RNG de la sim
 	rng.seed = count * 31 + columns
@@ -62,6 +64,9 @@ func add_formation(count: int, spacing: float, columns: int, tint: Color, walkin
 		var rank := s / columns  # en profundidad, hacia atrás (-X)
 		var z := (file - columns * 0.5) * spacing + rng.randf_range(-0.5, 0.5) * spacing * 0.4
 		var x := -rank * spacing * 1.4 + rng.randf_range(-0.5, 0.5) * spacing * 0.4
+		if wave_gap > 0.0:
+			z += (rank % 2) * spacing * 0.5
+			x = -rank * wave_gap + rng.randf_range(-1.0, 1.0) * 1.2
 		var turn := facing + PI * 0.5
 		var yaw := facing + rng.randf_range(-0.15, 0.15)
 		transforms.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0, z).rotated(Vector3.UP, turn)))
@@ -215,6 +220,37 @@ static func set_crouch(form: Node3D, amount: float) -> void:
 	for c in form.get_children():
 		if c.name == "lod0" or c.name == "lod1" or c.name == "lod2":
 			((c as MultiMeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("crouch", amount)
+
+
+## Cuánto se desordena la formación al avanzar (0..1) y hacia dónde avanza (ver crowd_lag.gdshaderinc).
+static func set_ragged(form: Node3D, amount: float, dir: Vector2) -> void:
+	form.set_meta("ragged", amount)
+	form.set_meta("move_dir", dir)
+	for c in form.get_children():
+		var mmi := c as MultiMeshInstance3D
+		if mmi != null:
+			var m := mmi.material_override as ShaderMaterial
+			m.set_shader_parameter("ragged", amount)
+			m.set_shader_parameter("move_dir", dir)
+
+
+## Lo mismo que hace el shader, en CPU: dónde se ve de verdad al soldado `i` (respecto de la formación),
+## para dejar su cuerpo justo ahí. `height_fn(x, z)` da la altura del suelo.
+static func lag_offset(form: Node3D, i: int, height_fn: Callable) -> Vector2:
+	var amount: float = form.get_meta("ragged", 0.0)
+	var off := slot_offset(form, i)
+	var slot := Vector2(off.x, off.z)
+	if amount <= 0.001 or not height_fn.is_valid():
+		return slot
+	var dir: Vector2 = form.get_meta("move_dir", Vector2.RIGHT)
+	var p := Vector2(form.position.x, form.position.z) + slot
+	var hx: float = height_fn.call(p.x + 6.0, p.y) - height_fn.call(p.x - 6.0, p.y)
+	var hz: float = height_fn.call(p.x, p.y + 6.0) - height_fn.call(p.x, p.y - 6.0)
+	var slow := clampf(Vector2(hx, hz).length() / 12.0 * 5.0, 0.0, 1.0)
+	var id := float(i)
+	var lag := amount * (fposmod(id * 0.7548777 + 0.31, 1.0) * 3.5 + slow * 7.0)
+	var sway := amount * (fposmod((id + 17.0) * 0.7548777 + 0.31, 1.0) - 0.5) * 2.0
+	return slot - dir * lag + Vector2(-dir.y, dir.x) * sway
 
 
 static func set_walking(form: Node3D, walking: bool) -> void:

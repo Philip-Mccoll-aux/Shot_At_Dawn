@@ -37,6 +37,8 @@ func test_models() -> void:
 		"tank_mk1": [2.0, 3.2, 7.0, 11.0], "lorry": [2.5, 3.5, 5.5, 8.0], "telegraph_pole": [5.5, 6.5, 0.0, 0.6],
 		"barbed_wire": [1.0, 1.5, 0.0, 0.6], "sandbags": [0.6, 1.0, 0.0, 0.7], "trench": [1.0, 1.6, 0.0, 4.0],
 		"dead_tree": [3.5, 5.5, 0.0, 1.5], "crates": [0.5, 1.5, 0.0, 1.2],
+		"tree": [8.0, 12.0, 3.0, 7.0], "stump": [1.2, 2.5, 0.0, 1.2], "hedge": [1.2, 2.4, 6.0, 9.0],
+		"ruin": [3.5, 6.0, 5.0, 8.5], "spoil": [0.4, 0.8, 5.0, 7.0],
 	}
 	var over: Array[String] = []
 	var winding_bad := 0
@@ -193,6 +195,20 @@ func test_layout() -> void:
 		if mine.size() < 3 or spacing > 80.0 or spacing < 55.0 or (mine[0]["pos"] as Vector2).distance_to(comms.hq_pos) > 0.1 \
 				or (mine[mine.size() - 1]["pos"] as Vector2).distance_to(comms.units[id]["home"]) > 0.1:
 			poles_ok = false
+	# Paisaje: bosquecillos, setos, pueblos en ruinas, caminos y tiza junto a las trincheras
+	check(a["tree"].size() >= 200 and a["hedge"].size() >= 60 and a["ruin"].size() >= 30 and a["road"].size() >= 200 and a["spoil"].size() >= 200,
+		"hay árboles, setos, ruinas, caminos y lomos de tiza (%d, %d, %d, %d, %d)" % [a["tree"].size(), a["hedge"].size(), a["ruin"].size(), a["road"].size(), a["spoil"].size()])
+	var alive_in_battle := 0
+	for k in ["tree", "hedge", "ruin", "road"]:
+		for e: Dictionary in a[k]:
+			if MapLayout.in_battle_zone(e["pos"], -20.0 if k == "road" else 0.0):
+				alive_in_battle += 1
+	check(alive_in_battle == 0, "en las trincheras y la tierra de nadie no hay árboles vivos, setos, casas ni caminos")
+	var live_near_front := 0
+	for e: Dictionary in a["tree"]:
+		if MapLayout.in_battle_zone(e["pos"], 200.0):
+			live_near_front += 1
+	check(live_near_front == 0 and a["stump"].size() > 50, "cerca del frente los árboles son troncos pelados y tocones (%d tocones)" % a["stump"].size())
 	check(poles_ok and line_ids.size() == 2, "los postes de telégrafo cubren cada línea de punta a punta, ~70 m entre postes")
 
 
@@ -360,6 +376,33 @@ func test_bodies() -> void:
 	check(is_equal_approx(shown, 185.0), "caída gradual: 30 soldados por segundo (en 0,5 s, de 200 a %.0f)" % shown)
 	check(CrowdView.step_alive(152.0, 150, 30.0, 1.0) == 150.0, "la caída no se pasa del objetivo")
 	check(CrowdView.step_alive(100.0, 150, 30.0, 1.0) == 130.0 and CrowdView.step_alive(140.0, 150, 30.0, 1.0) == 150.0, "los refuerzos también llegan de a poco y sin pasarse")
+	# Olas: 200 soldados en 4 olas de 50, 25 m entre olas (anchas y poco profundas, no un bloque)
+	var wave := crowd.add_formation(200, 3.2, 50, Color.WHITE, true, "british_infantry", -PI * 0.5, 25.0)
+	var wslots := wave.get_meta("slots") as PackedVector3Array
+	var zmin := INF
+	var zmax := -INF
+	var xs := {}
+	for sl in wslots:
+		zmin = minf(zmin, sl.z)
+		zmax = maxf(zmax, sl.z)
+		xs[int(round(-sl.x / 25.0))] = true
+	check(zmax - zmin > 150.0 and xs.size() == 4, "un batallón avanza en 4 olas de unos 160 m de ancho (%.0f m, %d olas)" % [zmax - zmin, xs.size()])
+	# Avance desigual: sin desorden, cada uno en su puesto; con desorden, atrás según su paso y el terreno
+	var flat := func(_x: float, _z: float) -> float: return 50.0
+	var hill := func(x: float, _z: float) -> float: return x * 0.3
+	check(CrowdView.lag_offset(wave, 7, flat) == Vector2(wslots[7].x, wslots[7].z), "en formación cerrada, cada soldado está en su puesto")
+	CrowdView.set_ragged(wave, 1.0, Vector2.RIGHT)
+	var behind_flat := 0.0
+	var behind_hill := 0.0
+	var differ := {}
+	for i in 50:
+		var base := Vector2(wslots[i].x, wslots[i].z)
+		behind_flat += base.x - CrowdView.lag_offset(wave, i, flat).x
+		behind_hill += base.x - CrowdView.lag_offset(wave, i, hill).x
+		differ[snappedf(base.x - CrowdView.lag_offset(wave, i, flat).x, 0.1)] = true
+	check(behind_flat > 0.0 and differ.size() > 20, "al avanzar, cada soldado se atrasa a su propio paso (media %.1f m)" % (behind_flat / 50.0))
+	check(behind_hill > behind_flat + 50.0 * 3.0, "cuesta arriba se atrasan más (%.1f m frente a %.1f m de media)" % [behind_hill / 50.0, behind_flat / 50.0])
+	wave.free()
 	form.free()
 	crowd.free()
 
