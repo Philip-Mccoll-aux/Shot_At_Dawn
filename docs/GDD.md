@@ -39,7 +39,7 @@ distintas y mucho menos control directo del jugador.
 | Narrativa | Peso medio: cartas, informes, dilemas morales sin frenar el juego. |
 | Idiomas | Interfaz EN/ES. Cada facción habla su idioma original en reportes y diálogos. |
 | Motor | Godot 4.3+ (GDScript), renderizador de compatibilidad (OpenGL ES) en todos los niveles. |
-| Presentación | **3D**, cámara libre con zoom continuo de estratégico a compañía. |
+| Presentación | **3D** con **tres niveles de zoom** (mapa de frentes, batalla, escaramuza) para tener un presupuesto de dibujo predecible. |
 | Visibilidad | Línea de visión; el resto por reportes. Se puede saltar la cámara al área de un reporte. |
 | Hardware | Objetivo mínimo: **Raspberry Pi 4B 8 GB a 30 fps**; debe escalar a PC. |
 | Assets | Diseño agnóstico de modelos: los reales entran después, con primitivas como sustituto. |
@@ -77,7 +77,9 @@ La ofensiva entera como campaña; una partida puede durar días de juego real.
 
 ## 5. Interfaz y cámara (táctil, Linux)
 
-- **Cámara libre** con zoom continuo: del mapa de frentes a un batallón en el campo. Pellizcar para zoom, arrastrar para mover, dos dedos para rotar/inclinar.
+- **Cámara con tres niveles de zoom** (mapa de frentes, batalla, escaramuza). Pellizcar ajusta al nivel más cercano, arrastrar mueve, dos dedos giran e inclinan un poco.
+- **Menú radial con pulsación larga** sobre el mapa: las categorías aparecen alrededor del dedo y se navega moviéndolo hacia ellas hasta la opción final.
+- **Interfaz mínima**: HUD pequeño y cajones laterales que se abren solo cuando se necesitan.
 - Joystick virtual opcional además del arrastre.
 - **Bandeja de reportes**: lista de reportes con antigüedad; tocar uno lleva la cámara a su área.
 - Menú táctil expandible: Comunicación, Artillería, Infantería, Logística, Disciplina.

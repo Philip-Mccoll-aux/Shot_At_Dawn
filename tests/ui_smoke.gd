@@ -7,7 +7,17 @@ var _failed := 0
 var _done := false
 
 
+const TIME_LIMIT := 90.0  # segundos
+
+
 func _initialize() -> void:
+	# Vigilante: un error de script a mitad de la prueba aborta la corrutina sin llegar a `quit()`;
+	# sin esto el proceso se quedaría colgado en vez de fallar.
+	create_timer(TIME_LIMIT).timeout.connect(func() -> void:
+		if not _done:
+			print("  FAIL la prueba de humo no terminó en %d s (¿error de script?)" % int(TIME_LIMIT))
+			print("FALLARON 1")
+			quit(1))
 	_run()
 
 
@@ -73,6 +83,17 @@ func _run() -> void:
 	check(demo.comms.sent_orders.size() == 2 and demo.comms.sent_orders[1]["kind"] == &"hold" and not demo.radial.is_open(),
 		"arrastrar hacia Infantería y luego hacia «Mantener» y soltar emite la orden")
 
+	# Objetos del campo de batalla: visibles salvo en el nivel de mapa, y la línea cortada se ve en los postes
+	check(demo.props.instance_count > 600, "la demo coloca trincheras, alambradas, cráteres, baterías y postes (%d objetos)" % demo.props.instance_count)
+	demo.comms.sim.run_until(maxi(demo.comms.sim.now, 1000))  # el corte de bn2 es a los 900 s
+	demo._clock = float(demo.comms.sim.now)
+	demo._redraw_wires()
+	var ln: Dictionary = demo.comms.lines[&"bn2"]
+	var seen: bool = not ln["intact"] and demo.comms.hq_pos.distance_to(demo.comms.hq_pos.lerp(demo.comms.units[&"bn2"]["home"], ln["break_fraction"])) <= Comms.VISION_RADIUS
+	check(not ln["intact"] and (demo._fallen_pole.get(&"bn2", -1) >= 0) == seen,
+		"el poste de la rotura se ve caído solo si el corte está a la vista (corte visible: %s)" % str(seen))
+	check(demo._fallen_pole.get(&"bn1", -1) < 0, "la línea intacta mantiene todos sus postes en pie")
+
 	# Cajones laterales
 	demo.drawer.open("reports")
 	check(demo.drawer.active() == "reports", "tocar «Reportes» abre su cajón")
@@ -83,10 +104,11 @@ func _run() -> void:
 	# Niveles de zoom y presupuesto de dibujo
 	cam.set_level(0, 0.0)
 	await process_frame
-	check(not demo.world.crowd.visible, "en el nivel de mapa no se dibujan soldados")
+	check(not demo.world.crowd.visible and not demo.props.visible and demo.world.terrain.is_overview(),
+		"en el nivel de mapa no se dibujan soldados ni objetos y el terreno es una sola malla")
 	cam.set_level(2, 0.0)
 	await process_frame
-	check(demo.world.crowd.visible and demo.world.terrain.lod0_range <= 180.0, "en escaramuza se dibujan soldados y el terreno detallado se acota (%.0f m)" % demo.world.terrain.lod0_range)
+	check(demo.world.crowd.visible and demo.props.visible and not demo.world.terrain.is_overview() and demo.world.terrain.lod0_range <= 180.0, "en escaramuza se dibujan soldados y el terreno detallado se acota (%.0f m)" % demo.world.terrain.lod0_range)
 	cam.set_level(1, 0.0)
 
 	# Frentes y vista general (sin animación)
@@ -133,8 +155,9 @@ func _run() -> void:
 	check(advanced >= 30 and advanced <= 90, "a 60x el tiempo avanza ~60 s por segundo real (%d s)" % advanced)
 	# La bandeja recibe y agrupa los informes rutinarios (el primero sale a los 300 s)
 	demo._speed = 0
-	demo.comms.sim.run_until(700)
-	demo._clock = 700.0
+	var t700 := maxi(demo.comms.sim.now, 700)
+	demo.comms.sim.run_until(t700)
+	demo._clock = float(t700)
 	await process_frame
 	demo.tray.refresh(true)
 	await process_frame
@@ -142,7 +165,7 @@ func _run() -> void:
 	var routine_rows := rows.filter(func(r: Dictionary) -> bool: return r["type"] == "routine")
 	var singles := rows.size() - routine_rows.size()
 	check(routine_rows.size() == 2 and rows.size() < demo.comms.inbox.size(),
-		"tras 700 s los rutinarios de las dos unidades se agrupan en 2 filas (%d reportes -> %d filas, %d importantes)" % [demo.comms.inbox.size(), rows.size(), singles])
+		"con el tiempo pasado los rutinarios de las dos unidades se agrupan en 2 filas (%d reportes -> %d filas, %d importantes)" % [demo.comms.inbox.size(), rows.size(), singles])
 
 	print("\n%s" % ("TODO OK" if _failed == 0 else "FALLARON %d" % _failed))
 	_done = true

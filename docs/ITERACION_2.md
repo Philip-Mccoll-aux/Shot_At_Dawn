@@ -1,26 +1,26 @@
 # Iteración 2 — Interfaz táctil base
 
-## Qué hay
+## Qué hay (refinado tras probar en la Pi)
 
-- **Zoom continuo del frente completo a un batallón** con la misma cámara 3D (sin pantallas aparte).
-  - Pellizcar = zoom, dos dedos girar/inclinar, un dedo arrastra, rueda del ratón en escritorio.
-  - Botones **+ / −** para hacer zoom sin gestos.
-  - Inclinación limitada a 25°–75° (nunca se ve el horizonte) y horizonte que crece con la altura.
-  - Por encima de 1400 m aparece la **capa estratégica**: una etiqueta por frente con el último contacto de
-    sus unidades. La niebla se reduce con el zoom para no tapar el mapa.
-- **Selector de frentes** (arriba): «Vista general» y un botón por frente. La cámara vuela con una
-  interpolación suave (el zoom en escala logarítmica). Tocar un frente en la vista general también vuela a él.
-- **Joystick virtual** (abajo a la izquierda) además del arrastre con el dedo; con zona muerta y un solo
-  dedo activo.
-- **Menú expandible por categorías** (izquierda): Comunicación, Artillería, Infantería, Logística, Disciplina.
-  Datos en `data/menu.json`; lo que aún no existe aparece en gris con «próximamente · Iteración N».
-- **Selección tocando el mapa**: un toque corto sobre una unidad la selecciona (anillo dorado que escala con
-  el zoom). También hay botones de unidad en la barra inferior.
-- **Bandeja de reportes** plegable: los informes rutinarios se agrupan por unidad («8 informes rutinarios»),
-  los importantes salen uno a uno, hay contador de nuevos y tocar una fila vuela a su zona.
-- **Canal** (Línea / Corredor) siempre a mano en la barra inferior.
-- Panel **Debug** (botón en la barra): rendimiento, niveles de calidad y «cortar línea 2».
-- Español e inglés; todos los botones ≥ 56 px.
+La interfaz ya no ocupa la pantalla: solo hay un reloj pequeño arriba, una fila compacta abajo y las pestañas
+del borde derecho. Todo lo demás se despliega cuando se necesita.
+
+- **Tres niveles de zoom** (mapa, batalla, escaramuza) en vez de zoom continuo. Pellizcar acerca o aleja y al
+  soltar se ajusta al nivel más cercano; la rueda del ratón y los botones **+ / −** dan un paso. En el mapa solo hay
+  símbolos y una etiqueta por frente; tocar un frente vuela a él. Ver `docs/RENDERING.md` para el presupuesto de cada nivel.
+- **Menú radial con pulsación larga.** Mantener pulsado un punto del mapa hace aparecer las categorías alrededor
+  del dedo (Comunicación, Artillería, Infantería, Logística, Disciplina). Mover el dedo hacia una y llegar al borde
+  del anillo **entra en su submenú, que se recentra bajo el dedo**, y así hasta las opciones finales; soltar sobre
+  una opción la ejecuta. Soltar sobre una categoría deja el menú abierto para tocar sus opciones (el centro vuelve
+  atrás; tocar fuera cierra); soltar en el centro cancela. Si la pulsación cae sobre una unidad, la selecciona. El
+  botón **Órdenes** abre el mismo menú en modo toque. Los datos siguen en `data/menu.json`.
+- **Cajones laterales**: cuatro pestañas pequeñas en el borde derecho — Reportes (con contador de nuevos), Unidad,
+  Frentes y Ajustes (idioma, joystick, calidad, depuración). Solo hay una abierta y tocar el mapa la cierra.
+- **Fila inferior compacta**: botón de órdenes, canal (línea/corredor) y la unidad seleccionada con su último contacto
+  (o «orden sin acuse» si lleva una pendiente).
+- **Joystick** pequeño y translúcido, que se puede desactivar en Ajustes.
+- **Selección tocando el mapa** (anillo dorado que escala con el zoom), bandeja de reportes con rutinarios agrupados,
+  español e inglés, botones ≥ 56 px.
 
 ## Pruebas
 
@@ -32,8 +32,8 @@ Ejecuta las pruebas del núcleo y la interfaz (sin pantalla) y una **prueba de h
 la maneja como lo haría un dedo: menú, órdenes, selección por toque (proyectando la unidad a pantalla y tocando
 ahí), vuelo entre frentes, vista general, idioma, paso del tiempo y agrupación de la bandeja.
 
-El runner exige que cada suite termine: un error de script a mitad de una prueba cuenta como fallo (antes pasaba
-desapercibido). En modo sin pantalla, `ImmediateMesh` provoca un error ruidoso del renderizador falso
+El runner exige que cada suite termine y que no aparezca ningún `SCRIPT ERROR`; la prueba de humo tiene un vigilante
+que la hace fallar (en vez de colgarse) si un error de script la aborta a mitad. Se comprobó inyectando errores a propósito. En modo sin pantalla, `ImmediateMesh` provoca un error ruidoso del renderizador falso
 (`mesh_get_surface_count`); el script filtra esa línea exacta y nada más.
 
 ## Límites conocidos

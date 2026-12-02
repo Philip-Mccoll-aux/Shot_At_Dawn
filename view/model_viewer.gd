@@ -33,6 +33,7 @@ func _ready() -> void:
 	var gm := StandardMaterial3D.new()
 	gm.albedo_color = Color(0.28, 0.24, 0.17)
 	ground.material_override = gm
+	ground.name = "Ground"
 	add_child(ground)
 	# Mismo tratamiento de color que el juego: el color del vértice ya está en lineal y se multiplica
 	# por la misma ganancia (así el visor enseña lo que se verá en la escena).
@@ -40,32 +41,55 @@ func _ready() -> void:
 	sh.code = "shader_type spatial;\nrender_mode diffuse_lambert, specular_disabled, cull_disabled;\nvoid fragment() { ALBEDO = COLOR.rgb * 1.7; ROUGHNESS = 1.0; }"
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
-	# Una fila por asset: LOD0 desde cuatro ángulos y LOD1 desde dos. El soldado mira hacia -Z.
-	var views := [[0, PI, -2.9], [0, PI * 0.75, -1.8], [0, PI * 0.5, -0.7], [0, 0.0, 0.4], [1, PI, 1.5], [1, PI * 0.5, 2.5], [2, PI, 3.5], [2, PI * 0.25, 4.3]]
+	# Una fila por asset: LOD0 desde cuatro ángulos y los demás LOD de frente. El modelo mira hacia -Z.
+	# Los modelos se separan según su tamaño real (un tanque no cabe en el hueco de un soldado).
+	var row_z := 0.0
+	var max_w := 0.0
+	var max_h := 0.0
 	for row in _assets.size():
+		var key := _assets[row]
+		var lod_count := 3 if (key == "british_infantry" or key == "german_infantry") else 2
+		var views: Array = [[0, PI], [0, PI * 0.75], [0, PI * 0.5], [0, 0.0]]
+		for l in range(1, lod_count):
+			views.append([l, PI])
+		var x := 0.0
+		var row_depth := 0.0
+		var placed: Array = []
 		for v in views:
-			var lod: int = v[0]
-			var mesh := AssetRegistry.get_mesh(_assets[row], lod)
+			var mesh := AssetRegistry.get_mesh(key, v[0])
+			var bb := mesh.get_aabb()
+			var foot := maxf(bb.size.x, bb.size.z) + 0.5
+			placed.append([v, mesh, x + foot * 0.5, bb])
+			x += foot
+			row_depth = maxf(row_depth, bb.size.z)
+			max_h = maxf(max_h, bb.size.y)
+		max_w = maxf(max_w, x)
+		for pl in placed:
 			var mi := MeshInstance3D.new()
-			mi.mesh = mesh
+			mi.mesh = pl[1]
 			mi.material_override = mat
-			mi.position = Vector3(v[2], 0, -row * 2.2)
-			mi.rotation.y = v[1]
+			mi.position = Vector3(pl[2] - x * 0.5, 0, row_z)
+			mi.rotation.y = pl[0][1]
 			add_child(mi)
-			if v[1] == PI:
+			if pl[0][1] == PI:
 				var l := Label3D.new()
-				l.text = "%s LOD%d · %d tris" % [_assets[row].replace("_infantry", ""), lod, AssetRegistry.triangles(mesh)]
-				l.position = Vector3(v[2], 2.05, -row * 2.2)
+				l.text = "%s LOD%d · %d tris" % [key.replace("_infantry", ""), pl[0][0], AssetRegistry.triangles(pl[1])]
+				l.position = Vector3(pl[2] - x * 0.5, (pl[3] as AABB).size.y + 0.35, row_z)
 				l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-				l.pixel_size = 0.004
+				l.pixel_size = 0.004 * maxf(1.0, max_h / 2.2)
 				l.font_size = 30
 				l.outline_size = 8
 				add_child(l)
+		row_z -= row_depth + 4.0
+	var frame := maxf(max_w * 0.55, max_h * 1.6)
+	var ground_m := get_node("Ground") as MeshInstance3D if has_node("Ground") else null
+	if ground_m != null:
+		(ground_m.mesh as PlaneMesh).size = Vector2(max_w + 12.0, absf(row_z) + 14.0)
 	var cam := Camera3D.new()
 	cam.fov = 38.0
 	add_child(cam)
-	cam.position = Vector3(0.4, 1.6 + 0.4 * _assets.size(), 7.4 + 0.6 * _assets.size())
-	cam.look_at(Vector3(0.4, 0.95, -1.1 * (_assets.size() - 1)))
+	cam.position = Vector3(0.0, frame * 0.5 + 1.2, frame * 1.15 + 2.0 + 0.4 * _assets.size())
+	cam.look_at(Vector3(0.0, max_h * 0.4, row_z * 0.5 + 1.0))
 
 
 func _process(_d: float) -> void:

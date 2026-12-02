@@ -11,6 +11,7 @@ var world := WorldView.new()
 var hud := PerfHud.new()
 var joystick := VirtualJoystick.new()
 var tray := ReportTray.new()
+var props := PropsView.new()
 var radial := RadialMenu.new()
 var drawer := SideDrawer.new()
 
@@ -40,6 +41,11 @@ var _tier_buttons: Array[Button] = []
 var _shot_path: String = ""
 var _frames: int = 0
 var _ready_done := false
+var _stats := false
+var _no_props := false  # solo para medir
+var _perf_seconds: float = 0.0
+var _perf_start_ms: int = 0
+var _perf_samples: Array[float] = []
 
 
 func _ready() -> void:
@@ -51,6 +57,8 @@ func _ready() -> void:
 	add_child(world)
 	world.build(1916)
 	_build_world_objects()
+	props.build(MapLayout.build(1916, comms, world.rect), world.height, world.height_tex, world.rect)
+	add_child(props)
 	hud.corner = PerfHud.HudCorner.BOTTOM_CENTER
 	add_child(hud)
 	hud.visible = false
@@ -329,16 +337,40 @@ func _redraw_wires() -> void:
 			im.surface_add_vertex(_ground(a.lerp(b, f0), 1.0))
 			im.surface_add_vertex(_ground(a.lerp(b, f1), 1.0))
 		(_break_markers[id] as MeshInstance3D).visible = cut_seen
+		_sync_poles(id, bf, cut_seen)
 		if cut_seen:
 			(_break_markers[id] as MeshInstance3D).position = _ground(a.lerp(b, bf), 3.0)
 	im.surface_end()
 	_wire_mesh.mesh = im
 
 
+var _fallen_pole: Dictionary = {}  # línea -> índice del poste caído
+
+
+## El poste de la rotura se ve caído (solo si el jugador puede ver ese punto); si se repara, se levanta.
+func _sync_poles(id: StringName, break_fraction: float, cut_seen: bool) -> void:
+	var want := props.pole_near(id, break_fraction) if cut_seen else -1
+	var have: int = _fallen_pole.get(id, -1)
+	if want == have:
+		return
+	if have >= 0:
+		props.set_pole_fallen(id, have, false)
+	if want >= 0:
+		props.set_pole_fallen(id, want, true)
+	_fallen_pole[id] = want
+
+
 func _process(delta: float) -> void:
 	if not _ready_done:
 		return
 	_frames += 1
+	if _perf_seconds > 0.0:
+		_perf_step(delta)
+	if _stats and _frames == 30:
+		print("STATS nivel=%d draw_calls=%d primitivas=%d" % [world.camera.level,
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))])
+		get_tree().quit()
 	if _shot_path != "" and _frames == 20:
 		get_viewport().get_texture().get_image().save_png(_shot_path)
 		get_tree().quit()
@@ -358,6 +390,32 @@ func _process(delta: float) -> void:
 		_update_tab_badges()
 	tray.refresh()
 	_clock_label.text = Strings.t("clock") % [1 + int((DemoScenario.START_CLOCK + comms.sim.now) / 86400), Strings.clock(comms.sim.now)]
+
+
+## Medición de la demo completa (terreno, soldados, objetos, interfaz) con la cámara quieta en el
+## nivel y el punto elegidos. Reloj real, sin vsync; los 2 primeros segundos se descartan.
+func _perf_step(delta: float) -> void:
+	var wall := (Time.get_ticks_msec() - _perf_start_ms) / 1000.0
+	if wall > 2.0:
+		_perf_samples.append(delta)
+	if wall < _perf_seconds:
+		return
+	_perf_samples.sort()
+	var total := 0.0
+	for x in _perf_samples:
+		total += x
+	var avg := total / maxf(_perf_samples.size(), 1)
+	var p95 := _perf_samples[int(_perf_samples.size() * 0.95)] if not _perf_samples.is_empty() else 0.0
+	var report := {
+		"adapter": RenderingServer.get_video_adapter_name(), "tier": WorldView.TIERS[world.tier]["name"],
+		"level": world.camera.level, "avg_fps": snappedf(1.0 / maxf(avg, 0.0001), 0.1),
+		"p95_frame_ms": snappedf(p95 * 1000.0, 0.1),
+		"worst_frame_ms": snappedf((_perf_samples.back() if not _perf_samples.is_empty() else 0.0) * 1000.0, 0.1),
+		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+	}
+	print("PERF ", JSON.stringify(report))
+	get_tree().quit()
 
 
 func _sync_world() -> void:
@@ -663,6 +721,7 @@ func _refresh_all() -> void:
 
 func _refresh_level() -> void:
 	_level_label.text = Strings.t("lvl_%d" % world.camera.level)
+	props.visible = world.camera.level > 0 and not _no_props  # en el mapa solo hay símbolos
 
 
 func _refresh_card() -> void:
@@ -709,7 +768,7 @@ func _refresh_card() -> void:
 ## Después de `--`:  --script="t,order,unit,kind,channel;t,patrol_line,unit"  --simto=SEG
 ## --shot=ruta  --lang=en  --select=bn2  --front=s2  --overview=1  --level=0|1|2
 ## --drawer=reports|unit|fronts|settings  --radial=tap|comm|art|inf|log|disc  --debug=1
-## --focus=x,z,dist  --pitch=grados
+## --focus=x,z,dist  --pitch=grados  --stats=1 (imprime draw calls y primitivas y sale)  --perf-run=SEGUNDOS (mide fps de la demo completa)
 func _parse_test_args() -> void:
 	var a := {}
 	for s in OS.get_cmdline_user_args():
@@ -753,6 +812,15 @@ func _parse_test_args() -> void:
 	if a.has("debug"):
 		hud.visible = true
 		_debug_cut.visible = true
+	if a.has("noprops"):
+		_no_props = true  # para medir cuánto cuestan los objetos del campo
+		props.visible = false
+	if a.has("stats"):
+		_stats = true
+	if a.has("perf-run"):
+		_perf_seconds = float(a["perf-run"])
+		_perf_start_ms = Time.get_ticks_msec()
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	if a.has("shot"):
 		_speed = 0
 		_shot_path = a["shot"]

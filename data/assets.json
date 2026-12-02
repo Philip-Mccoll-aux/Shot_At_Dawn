@@ -1,12 +1,106 @@
 {
   "british_infantry": {
-    "lods": ["procedural:british", "procedural:british"],
+    "lods": [
+      "procedural:british",
+      "procedural:british"
+    ],
     "fallback": "british",
     "notes": "LOD0 <= 170 tris (cerca), LOD1 <= 48 tris (lejos). Para usar un modelo real, sustituir por 'res://assets/models/archivo.glb'."
   },
   "german_infantry": {
-    "lods": ["procedural:german", "procedural:german"],
+    "lods": [
+      "procedural:german",
+      "procedural:german"
+    ],
     "fallback": "german",
     "notes": "Feldgrau, Stahlhelm M1916 y Gewehr 98."
+  },
+  "field_gun": {
+    "lods": [
+      "procedural:field_gun",
+      "procedural:field_gun"
+    ],
+    "fallback": "field_gun",
+    "notes": "LOD0 <= 260 tris, LOD1 <= 80 tris."
+  },
+  "howitzer": {
+    "lods": [
+      "procedural:howitzer",
+      "procedural:howitzer"
+    ],
+    "fallback": "howitzer",
+    "notes": "LOD0 <= 300 tris, LOD1 <= 100 tris."
+  },
+  "machine_gun": {
+    "lods": [
+      "procedural:machine_gun",
+      "procedural:machine_gun"
+    ],
+    "fallback": "machine_gun",
+    "notes": "LOD0 <= 100 tris, LOD1 <= 30 tris."
+  },
+  "tank_mk1": {
+    "lods": [
+      "procedural:tank_mk1",
+      "procedural:tank_mk1"
+    ],
+    "fallback": "tank_mk1",
+    "notes": "LOD0 <= 160 tris, LOD1 <= 70 tris."
+  },
+  "lorry": {
+    "lods": [
+      "procedural:lorry",
+      "procedural:lorry"
+    ],
+    "fallback": "lorry",
+    "notes": "LOD0 <= 240 tris, LOD1 <= 90 tris."
+  },
+  "telegraph_pole": {
+    "lods": [
+      "procedural:telegraph_pole",
+      "procedural:telegraph_pole"
+    ],
+    "fallback": "telegraph_pole",
+    "notes": "LOD0 <= 70 tris, LOD1 <= 70 tris."
+  },
+  "barbed_wire": {
+    "lods": [
+      "procedural:barbed_wire",
+      "procedural:barbed_wire"
+    ],
+    "fallback": "barbed_wire",
+    "notes": "LOD0 <= 140 tris, LOD1 <= 60 tris."
+  },
+  "sandbags": {
+    "lods": [
+      "procedural:sandbags",
+      "procedural:sandbags"
+    ],
+    "fallback": "sandbags",
+    "notes": "LOD0 <= 150 tris, LOD1 <= 150 tris."
+  },
+  "trench": {
+    "lods": [
+      "procedural:trench",
+      "procedural:trench"
+    ],
+    "fallback": "trench",
+    "notes": "LOD0 <= 130 tris, LOD1 <= 30 tris."
+  },
+  "dead_tree": {
+    "lods": [
+      "procedural:dead_tree",
+      "procedural:dead_tree"
+    ],
+    "fallback": "dead_tree",
+    "notes": "LOD0 <= 80 tris, LOD1 <= 80 tris."
+  },
+  "crates": {
+    "lods": [
+      "procedural:crates",
+      "procedural:crates"
+    ],
+    "fallback": "crates",
+    "notes": "LOD0 <= 50 tris, LOD1 <= 50 tris."
   }
 }

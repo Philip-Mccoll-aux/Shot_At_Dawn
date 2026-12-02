@@ -15,6 +15,8 @@ var triangles_lod0: int = 0
 var triangles_lod1: int = 0
 
 var _lod0: Array[MeshInstance3D] = []
+var _chunk_root := Node3D.new()  # todos los trozos cuelgan de aquí para poder ocultarlos juntos
+var _overview: MeshInstance3D  # el terreno entero en una sola malla, para el nivel de mapa
 var _tint := FastNoiseLite.new()
 var _mat := StandardMaterial3D.new()
 
@@ -30,6 +32,7 @@ func _init() -> void:
 
 
 func build(h: TerrainHeight, rect: Rect2) -> void:
+	add_child(_chunk_root)
 	var nx := int(ceil(rect.size.x / CHUNK))
 	var nz := int(ceil(rect.size.y / CHUNK))
 	var lod1_instances: Array[MeshInstance3D] = []
@@ -49,13 +52,19 @@ func build(h: TerrainHeight, rect: Rect2) -> void:
 	for k in lod1_instances.size():
 		lod1_instances[k].visibility_range_begin = lod0_range
 	set_lod0_range(lod0_range)
+	_overview = MeshInstance3D.new()
+	_overview.mesh = _make_overview(h, rect, 55.0)
+	_overview.material_override = _mat
+	_overview.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_overview.visible = false
+	add_child(_overview)
 
 
 func set_lod0_range(r: float) -> void:
 	lod0_range = r
 	for mi in _lod0:
 		mi.visibility_range_end = r
-	for c in get_children():
+	for c in _chunk_root.get_children():
 		var mi := c as MeshInstance3D
 		if mi != null and mi.visibility_range_end == 0.0:
 			mi.visibility_range_begin = r
@@ -81,8 +90,57 @@ func _instance(mesh: ArrayMesh, cx: float, cz: float, h: TerrainHeight) -> MeshI
 	mi.position = Vector3(cx, h.height_at(cx, cz), cz)
 	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	_chunk_root.add_child(mi)
 	return mi
+
+
+## En el nivel de mapa se dibuja el terreno entero como una sola malla (una llamada de dibujo en vez
+## de decenas) y se ocultan los trozos.
+func set_overview(on: bool) -> void:
+	_overview.visible = on
+	_chunk_root.visible = not on
+
+
+func is_overview() -> bool:
+	return _overview != null and _overview.visible
+
+
+## Malla única de todo el mapa con paso grueso, con los mismos colores que los trozos.
+func _make_overview(h: TerrainHeight, rect: Rect2, step: float) -> ArrayMesh:
+	var nx := int(ceil(rect.size.x / step))
+	var nz := int(ceil(rect.size.y / step))
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var e := step * 0.5
+	for j in nz + 1:
+		for i in nx + 1:
+			var wx := rect.position.x + i * rect.size.x / nx
+			var wz := rect.position.y + j * rect.size.y / nz
+			var y := h.height_at(wx, wz)
+			var hxp := h.height_at(wx + e, wz)
+			var hxm := h.height_at(wx - e, wz)
+			var hzp := h.height_at(wx, wz + e)
+			var hzm := h.height_at(wx, wz - e)
+			var nrm := Vector3(-(hxp - hxm) / (2.0 * e), 1.0, -(hzp - hzm) / (2.0 * e)).normalized()
+			verts.append(Vector3(wx, y, wz))
+			normals.append(nrm)
+			colors.append(_color_at(wx, wz, y, (hxp + hxm + hzp + hzm) * 0.25 - y, nrm.y))
+	var idx := PackedInt32Array()
+	var w := nx + 1
+	for j in nz:
+		for i in nx:
+			var a := j * w + i
+			idx.append_array([a, a + 1, a + w, a + 1, a + w + 1, a + w])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 func _tris(m: ArrayMesh) -> int:
@@ -103,10 +161,15 @@ func _make_mesh(h: TerrainHeight, cx: float, cz: float, step: float) -> ArrayMes
 			var wz := cz - half + j * step
 			var y := h.height_at(wx, wz)
 			verts.append(Vector3(wx - cx, y - base_y, wz - cz))
-			var dx := h.height_at(wx + e, wz) - h.height_at(wx - e, wz)
-			var dz := h.height_at(wx, wz + e) - h.height_at(wx, wz - e)
-			normals.append(Vector3(-dx / (2.0 * e), 1.0, -dz / (2.0 * e)).normalized())
-			colors.append(_color_at(wx, wz, y))
+			var hxp := h.height_at(wx + e, wz)
+			var hxm := h.height_at(wx - e, wz)
+			var hzp := h.height_at(wx, wz + e)
+			var hzm := h.height_at(wx, wz - e)
+			var nrm := Vector3(-(hxp - hxm) / (2.0 * e), 1.0, -(hzp - hzm) / (2.0 * e)).normalized()
+			normals.append(nrm)
+			# Concavidad: cuánto más bajo que sus vecinos está el punto (hondonadas = oscuro, crestas = claro)
+			var concavity := (hxp + hxm + hzp + hzm) * 0.25 - y
+			colors.append(_color_at(wx, wz, y, concavity, nrm.y))
 	var idx := PackedInt32Array()
 	var w := n + 1
 	for j in n:
@@ -148,11 +211,23 @@ func _make_mesh(h: TerrainHeight, cx: float, cz: float, step: float) -> ArrayMes
 	return mesh
 
 
-func _color_at(x: float, z: float, y: float) -> Color:
-	var mud := Color(0.30, 0.25, 0.18)
-	var chalk := Color(0.52, 0.49, 0.40)
-	var grass := Color(0.30, 0.31, 0.17)
-	var t := clampf((y - 50.0) / 40.0, 0.0, 1.0)
+## Color del terreno con trucos baratos (todo en vértices, nada en la GPU):
+##  - oclusión falsa: las hondonadas se oscurecen y las crestas se aclaran;
+##  - pendientes pronunciadas dejan ver la creta; lo plano y bajo es barro con algo de hierba;
+##  - manchas oscuras de tierra quemada a gran escala;
+##  - paleta apagada y poco saturada.
+func _color_at(x: float, z: float, y: float, concavity: float, up: float) -> Color:
+	var mud := Color(0.30, 0.25, 0.19)
+	var chalk := Color(0.55, 0.51, 0.42)
+	var grass := Color(0.30, 0.31, 0.19)
+	var burnt := Color(0.15, 0.13, 0.11)
 	var v := _tint.get_noise_2d(x, z) * 0.5 + 0.5
-	var c := mud.lerp(chalk, t * 0.8)
-	return c.lerp(grass, clampf(v - 0.35, 0.0, 0.6))
+	var w := _tint.get_noise_2d(x * 0.31 + 91.0, z * 0.31 - 47.0) * 0.5 + 0.5
+	var steep := clampf((0.93 - up) * 9.0, 0.0, 1.0)  # 0 = llano, 1 = pendiente
+	var c := mud.lerp(chalk, clampf(steep * 0.9 + clampf((y - 62.0) / 40.0, 0.0, 1.0) * 0.35, 0.0, 0.85))
+	c = c.lerp(grass, clampf(v - 0.45, 0.0, 0.55) * (1.0 - steep))
+	c = c.lerp(burnt, clampf((w - 0.62) * 3.0, 0.0, 0.7))
+	var ao := clampf(1.0 + concavity * 0.12, 0.62, 1.12)
+	var lum := (c.r + c.g + c.b) / 3.0
+	c = Color(lerpf(lum, c.r, 0.85), lerpf(lum, c.g, 0.85), lerpf(lum, c.b, 0.85))  # un poco menos saturado
+	return Color(c.r * ao, c.g * ao, c.b * ao)

@@ -68,6 +68,34 @@ que el LOD1), con un shader que solo lee la altura. También se eliminó el `pow
 el color ya en lineal, como exige glTF) y la animación solo se calcula si la formación camina. Desactivado por
 defecto hasta que `tools/perf_matrix.sh` confirme la ganancia; se prueba con `--lod2=DISTANCIA`.
 
+## Tres niveles de zoom con presupuesto propio
+
+En vez de un zoom continuo, la cámara tiene tres niveles (el pellizco se ajusta al más cercano al soltar, con una
+animación corta; la rueda y los botones + / − dan un paso). Así el coste de dibujo de cada nivel es predecible:
+
+| Nivel | Distancia / inclinación | Qué se dibuja |
+|---|---|---|
+| 0 Mapa | 3300 m / 62° | terreno como **una sola malla**, sin soldados ni objetos: símbolos y una etiqueta por frente |
+| 1 Batalla | 600 m / 45° | terreno detallado hasta 260 m, soldados (modelo simple desde 70 m, impostor desde 160 m), objetos |
+| 2 Escaramuza | 140 m / 34° | terreno detallado hasta 180 m, soldados detallados hasta 110 m, niebla más densa que recorta lo lejano |
+
+La escaramuza se queda cerca pero no demasiado: a 140 m el modelo low-poly todavía no canta.
+Los presupuestos están en `WorldView.LEVEL_BUDGET` y se combinan con el nivel de calidad (`TIERS`).
+
+### Escena de la demo medida por nivel (triángulos y llamadas de dibujo, calidad Baja, mi entorno)
+
+| Vista | Llamadas de dibujo | Triángulos |
+|---|---|---|
+| Mapa | 49 | 5,9 mil |
+| Batalla, sector 1 (trincheras) | 123 | 31,7 mil |
+| Batalla, sin objetos de campo | 92 | 13,1 mil |
+| Escaramuza, trincheras | 74 | 31,5 mil |
+| Escaramuza, baterías | 61 | 8,5 mil |
+
+Antes de este cambio la escena tenía ~35 llamadas de dibujo. **Los fps reales en la Pi 4B están por medir**:
+`tools/perf_levels.sh` mide la demo completa por nivel y punto de vista. En la Pi las llamadas de dibujo suelen
+pesar más que los triángulos; si hacen falta recortes, lo primero es fusionar celdas de objetos lejanos.
+
 ## Técnicas
 
 - **Multitudes**: `MultiMeshInstance3D` por tipo. Cerca, malla simple con animación por shader (sin esqueletos). A distancia, impostores/billboards. Cada batallón controla cuántas instancias están vivas, su formación y su ritmo.

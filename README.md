@@ -21,6 +21,13 @@ tools/update.sh ~/Godot_v4.3-stable_linux.arm64     # git pull + importar
 
 (`tools/perf_matrix.sh` ya importa por su cuenta.)
 
+## Medir rendimiento (en la Raspberry Pi, desde el escritorio)
+
+```bash
+tools/perf_levels.sh ~/Godot_v4.3-stable_linux.arm64     # la demo completa, por nivel de zoom
+tools/perf_matrix.sh ~/Godot_v4.3-stable_linux.arm64     # el spike (soldados y terreno), variante a variante
+```
+
 ## Ejecutar
 
 ```bash

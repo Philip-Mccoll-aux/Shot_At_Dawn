@@ -23,7 +23,7 @@ static func get_mesh(key: String, lod: int) -> Mesh:
 	var src: String = sources[mini(lod, sources.size() - 1)] if not sources.is_empty() else ""
 	var mesh: Mesh = null
 	if lod >= 2 and sources.size() < 3:
-		src = "procedural:" + String(entry.get("fallback", "british"))  # sin impostor propio: se genera
+		src = "procedural:" + String(entry.get("fallback", key))  # sin impostor propio: se genera
 	if src.begins_with("res://"):
 		mesh = _mesh_from_glb(src)
 	elif src.begins_with("procedural:"):
@@ -49,12 +49,15 @@ static func _load() -> void:
 
 
 static func _procedural(name: String, lod: int) -> Mesh:
+	var is_soldier := name == "british" or name == "german"
 	if lod >= 2:
-		return SoldierModels.far("german" if name == "german" else "british")
-	match name:
-		"british": return SoldierModels.british(lod)
-		"german": return SoldierModels.german(lod)
-		_: return SoldierModels.british(lod)
+		if is_soldier:
+			return SoldierModels.far("german" if name == "german" else "british")
+		return PropModels.build(name, 1)
+	if is_soldier:
+		return SoldierModels.german(lod) if name == "german" else SoldierModels.british(lod)
+	var prop := PropModels.build(name, lod)
+	return prop if prop != null else SoldierModels.british(lod)
 
 
 static func _mesh_from_glb(path: String) -> Mesh:

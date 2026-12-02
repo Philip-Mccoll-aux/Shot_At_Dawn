@@ -27,6 +27,7 @@ const LEVEL_BUDGET := [
 signal quality_changed(tier: int)
 
 var rect := DemoScenario.WORLD_RECT
+var height_tex: Texture2D
 var height := TerrainHeight.new()
 var terrain := TerrainView.new()
 var crowd := CrowdView.new()
@@ -46,7 +47,8 @@ func build(seed_value: int = 1916) -> void:
 	height = TerrainHeight.new(seed_value)
 	terrain.build(height, rect)
 	add_child(terrain)
-	crowd.setup(TerrainView.make_height_texture(height, rect), rect)
+	height_tex = TerrainView.make_height_texture(height, rect)
+	crowd.setup(height_tex, rect)
 	add_child(crowd)
 
 	# Ambiente: sol bajo y cálido contra un ambiente frío y gris. El contraste de temperatura de
@@ -83,7 +85,7 @@ func _make_vignette() -> void:
 	_vignette.layer = 1  # por debajo de la interfaz (capa 10)
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	grad.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0.02, 0.015, 0.01, 0.62)])
+	grad.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0.02, 0.015, 0.01, 0.5)])
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -146,6 +148,7 @@ func apply_budget() -> void:
 	var lb: Dictionary = LEVEL_BUDGET[clampi(camera.level, 0, LEVEL_BUDGET.size() - 1)]
 	terrain.set_lod0_range(minf(q["lod0"], lb["lod0"]))
 	crowd.visible = lb["crowds"]
+	terrain.set_overview(camera.level == 0)
 	var l2: float = lb["lod2"] if q["lod2"] > 0.0 else 0.0
 	crowd.set_lod_distances(lb["lod_switch"], l2)
 	camera.base_far = q["far"] * 0.3
