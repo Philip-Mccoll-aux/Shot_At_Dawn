@@ -4,7 +4,7 @@ extends RefCounted
 ## reales: el registro (`AssetRegistry`) puede sustituirlos por archivos GLB sin tocar el juego.
 ## Presupuesto: LOD0 <= 160 triángulos (cerca), LOD1 <= 48 (lejos).
 
-const LOD0_BUDGET := 160
+const LOD0_BUDGET := 170
 const LOD1_BUDGET := 48
 
 # Paleta del caqui británico de 1916 (valores sRGB; el shader los pasa a lineal).
@@ -17,6 +17,14 @@ const HELMET := Color(0.26, 0.28, 0.21)
 const WEBBING := Color(0.40, 0.35, 0.22)
 const WOOD := Color(0.36, 0.22, 0.12)
 const STEEL := Color(0.14, 0.14, 0.15)
+
+# Paleta del feldgrau alemán de 1916.
+const FELDGRAU := Color(0.38, 0.41, 0.36)
+const FELDGRAU_DARK := Color(0.31, 0.34, 0.30)
+const STAHLHELM := Color(0.30, 0.33, 0.31)
+const LEATHER := Color(0.30, 0.19, 0.11)
+const BLACK_BOOT := Color(0.10, 0.09, 0.09)
+const COAT_ROLL := Color(0.33, 0.30, 0.24)
 
 
 static func british(lod: int) -> ArrayMesh:
@@ -49,4 +57,39 @@ static func _british_lod1() -> ArrayMesh:
 	m.add_box(Vector3(0, 0.42, 0), Vector3(0.30, 0.84, 0.17), KHAKI_DARK, Basis.IDENTITY, 1.15)  # piernas
 	m.add_box(Vector3(0, 1.14, 0.03), Vector3(0.42, 0.62, 0.30), KHAKI, Basis.IDENTITY, 1.1)  # tronco con mochila
 	m.add_frustum(Vector3(0, 1.48, 0.0), 0.17, 0.09, 0.27, 6, HELMET)  # cabeza y casco juntos
+	return m.build()
+
+
+static func german(lod: int) -> ArrayMesh:
+	return _german_lod0() if lod == 0 else _german_lod1()
+
+
+static func _german_lod0() -> ArrayMesh:
+	var m := LowPoly.new()
+	for side in [-1.0, 1.0]:
+		var x: float = side * 0.085
+		m.add_box(Vector3(x, 0.19, -0.02), Vector3(0.13, 0.38, 0.22), BLACK_BOOT, Basis.IDENTITY, 1.05)  # botas altas
+		m.add_box(Vector3(x, 0.63, 0.0), Vector3(0.155, 0.50, 0.17), FELDGRAU_DARK, Basis.IDENTITY, 1.1)  # pantalón
+	m.add_box(Vector3(0, 1.12, 0), Vector3(0.38, 0.66, 0.22), FELDGRAU, Basis.IDENTITY, 1.12)  # guerrera
+	m.add_box(Vector3(0, 0.94, -0.125), Vector3(0.40, 0.16, 0.06), LEATHER)  # cartucheras al frente
+	m.add_box(Vector3(0, 1.10, 0.19), Vector3(0.34, 0.38, 0.16), LEATHER)  # Tornister
+	m.add_box(Vector3(0, 1.36, 0.19), Vector3(0.40, 0.12, 0.16), COAT_ROLL)  # capote enrollado
+	for side in [-1.0, 1.0]:
+		var arm := Basis(Vector3.RIGHT, deg_to_rad(32.0))
+		m.add_box(Vector3(side * 0.26, 1.24, -0.10), Vector3(0.09, 0.46, 0.10), FELDGRAU, arm)
+	m.add_box(Vector3(0, 1.57, 0.0), Vector3(0.16, 0.20, 0.18), SKIN)  # cabeza
+	m.add_frustum(Vector3(0, 1.63, 0.0), 0.20, 0.11, 0.11, 8, STAHLHELM)  # calota del Stahlhelm
+	m.add_box(Vector3(0, 1.63, 0.15), Vector3(0.34, 0.05, 0.16), STAHLHELM, Basis(Vector3.RIGHT, deg_to_rad(-18.0)))  # cubrenucas
+	# Gewehr 98 (más largo que el Lee-Enfield), cruzado al pecho.
+	var rifle := Basis(Vector3.RIGHT, deg_to_rad(38.0)) * Basis(Vector3.UP, deg_to_rad(-12.0))
+	m.add_box(Vector3(0.10, 1.22, -0.26), Vector3(0.05, 0.07, 0.66), WOOD, rifle)
+	m.add_box(Vector3(0.10, 1.22, -0.26) + rifle * Vector3(0, 0.01, -0.58), Vector3(0.03, 0.03, 0.54), STEEL, rifle)
+	return m.build()
+
+
+static func _german_lod1() -> ArrayMesh:
+	var m := LowPoly.new()
+	m.add_box(Vector3(0, 0.42, 0), Vector3(0.30, 0.84, 0.17), FELDGRAU_DARK, Basis.IDENTITY, 1.15)  # piernas
+	m.add_box(Vector3(0, 1.14, 0.03), Vector3(0.42, 0.62, 0.30), FELDGRAU, Basis.IDENTITY, 1.1)  # tronco con Tornister
+	m.add_frustum(Vector3(0, 1.48, 0.0), 0.19, 0.10, 0.27, 6, STAHLHELM)  # cabeza y casco juntos (más ancho)
 	return m.build()

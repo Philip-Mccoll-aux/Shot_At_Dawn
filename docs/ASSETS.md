@@ -16,19 +16,27 @@ Si un GLB falta o no tiene malla, se usa el procedural de respaldo. **Cambiar un
 línea del JSON.** Los modelos reales (por ejemplo desde STL convertidos a glTF) deben seguir la
 convención de arriba; el color de facción se aplica con `tint` en el shader.
 
-## Infantería británica (procedural)
+## Infantería (procedural)
 
-| LOD | Uso | Triángulos | Contenido |
+| Modelo | LOD0 (< 160 m) | LOD1 (más lejos) | Rasgos |
 |---|---|---|---|
-| 0 | a menos de 160 m | 154 (presupuesto 160) | botas, polainas, muslos, tronco, mochila, brazos, cabeza, casco Brodie, fusil |
-| 1 | más lejos | 38 (presupuesto 48) | piernas, tronco con mochila, cabeza con casco |
+| `british_infantry` | 154 tris | 38 tris | caqui, casco Brodie (plato bajo), polainas, mochila, Lee-Enfield |
+| `german_infantry` | 164 tris | 38 tris | feldgrau, Stahlhelm con cubrenucas, botas altas negras, cartuchera y Tornister de cuero con capote enrollado, Gewehr 98 (más largo) |
 
-Pendiente: manos, culata del fusil más larga, variantes (oficial, ametrallador, camillero).
+Presupuestos: LOD0 ≤ 170, LOD1 ≤ 48. Las pruebas comprueban presupuesto, altura (~1,75 m), pies en el suelo,
+orientación de caras, que los dos ejércitos se distingan por color a distancia (LOD1) y que el casco alemán
+tenga más silueta hacia atrás que el británico.
+
+Dentro del juego el feldgrau se ve más verde y oscuro que en el visor (la luz de la escena es tenue), y por
+eso contrasta bien con el terreno.
+
+Pendiente: manos, culata del Lee-Enfield más larga, variantes (oficial, ametrallador, camillero), banda de
+facción o insignia visible a distancia.
 
 ## Herramientas
 
 ```bash
-godot --path . res://scenes/model_viewer.tscn                       # visor con recuento de triángulos
+godot --path . res://scenes/model_viewer.tscn -- --assets=british_infantry,german_infantry   # visor con recuento de triángulos
 godot --headless --path . --script res://tools/export_models.gd     # exporta a assets/models/*.glb
 ```
 

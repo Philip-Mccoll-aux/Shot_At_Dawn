@@ -16,6 +16,7 @@ var _perf_seconds: float = 0.0
 var _samples: Array[float] = []
 var _soldiers: int = 0
 var _shot_path: String = ""
+var _asset_key: String = "british_infantry"
 var _soldiers_override: int = -1
 
 
@@ -28,6 +29,7 @@ func _ready() -> void:
 	if args.has("lod0"): world.overrides["lod0"] = float(args["lod0"])
 	if args.has("far"): world.overrides["far"] = float(args["far"])
 	if args.has("fog"): world.overrides["fog"] = float(args["fog"])
+	if args.has("asset"): _asset_key = args["asset"]
 	if args.has("blob"): world.overrides["blob"] = args["blob"] == "1"
 	if args.has("soldiers"): _soldiers_override = int(args["soldiers"])
 	add_child(world)
@@ -65,7 +67,7 @@ func _parse_args() -> Dictionary:
 
 func _spawn() -> void:
 	for f in FORMATIONS:
-		var mmi := world.crowd.add_formation(SOLDIERS_PER_FORMATION, 2.2, 25, Color.WHITE, true)
+		var mmi := world.crowd.add_formation(SOLDIERS_PER_FORMATION, 2.2, 25, Color.WHITE, true, _asset_key)
 		_forms.append({
 			"node": mmi,
 			"start": Vector2(300 + 90 * f, -400 + 80 * f),

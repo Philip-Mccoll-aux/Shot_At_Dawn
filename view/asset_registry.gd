@@ -27,7 +27,7 @@ static func get_mesh(key: String, lod: int) -> Mesh:
 	elif src.begins_with("procedural:"):
 		mesh = _procedural(src.substr(len("procedural:")), lod)
 	if mesh == null:
-		mesh = _procedural(String(entry.get("fallback", "british")), lod)
+		mesh = _procedural(String(entry.get("fallback", "british")), lod)  # respaldo si falta el GLB
 	_cache[ck] = mesh
 	return mesh
 
@@ -49,6 +49,7 @@ static func _load() -> void:
 static func _procedural(name: String, lod: int) -> Mesh:
 	match name:
 		"british": return SoldierModels.british(lod)
+		"german": return SoldierModels.german(lod)
 		_: return SoldierModels.british(lod)
 
 

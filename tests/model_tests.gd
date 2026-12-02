@@ -15,25 +15,68 @@ func check(cond: bool, name: String) -> void:
 
 
 func run() -> int:
-	var lod0 := AssetRegistry.get_mesh("british_infantry", 0)
-	var lod1 := AssetRegistry.get_mesh("british_infantry", 1)
+	for key in ["british_infantry", "german_infantry"]:
+		_check_asset(key)
+	_check_distinct()
+	return failed
+
+
+func _check_asset(key: String) -> void:
+	var lod0 := AssetRegistry.get_mesh(key, 0)
+	var lod1 := AssetRegistry.get_mesh(key, 1)
 	var t0 := AssetRegistry.triangles(lod0)
 	var t1 := AssetRegistry.triangles(lod1)
-	check(t0 > 0 and t0 <= SoldierModels.LOD0_BUDGET, "soldado británico LOD0 dentro de presupuesto (%d de %d tris)" % [t0, SoldierModels.LOD0_BUDGET])
-	check(t1 > 0 and t1 <= SoldierModels.LOD1_BUDGET, "soldado británico LOD1 dentro de presupuesto (%d de %d tris)" % [t1, SoldierModels.LOD1_BUDGET])
+	check(t0 > 0 and t0 <= SoldierModels.LOD0_BUDGET, "%s LOD0 dentro de presupuesto (%d de %d tris)" % [key, t0, SoldierModels.LOD0_BUDGET])
+	check(t1 > 0 and t1 <= SoldierModels.LOD1_BUDGET, "%s LOD1 dentro de presupuesto (%d de %d tris)" % [key, t1, SoldierModels.LOD1_BUDGET])
 	var box := lod0.get_aabb()
-	check(box.size.y > 1.70 and box.size.y < 1.82, "altura real de un hombre (%.2f m)" % box.size.y)
-	check(absf(box.position.y) < 0.01, "los pies están en y = 0")
-	check(box.size.x < 0.8 and box.size.z < 1.2, "huella razonable (%.2f x %.2f m)" % [box.size.x, box.size.z])
-	check(lod1.get_aabb().size.y > 1.6 and lod1.get_aabb().size.y < 1.82, "LOD1 mantiene la altura")
+	check(box.size.y > 1.70 and box.size.y < 1.82, "%s: altura real de un hombre (%.2f m)" % [key, box.size.y])
+	check(absf(box.position.y) < 0.01, "%s: los pies están en y = 0" % key)
+	check(box.size.x < 0.8 and box.size.z < 1.2, "%s: huella razonable (%.2f x %.2f m)" % [key, box.size.x, box.size.z])
+	check(lod1.get_aabb().size.y > 1.6 and lod1.get_aabb().size.y < 1.82, "%s: LOD1 mantiene la altura" % key)
 	var bad := 0
-	var arr := lod0.surface_get_arrays(0)
-	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
-	for i in range(0, v.size(), 3):
-		# Cara frontal en Godot = horaria: (b-a)x(c-a) apunta contra la normal exterior.
-		var g := (v[i + 1] - v[i]).cross(v[i + 2] - v[i])
-		if g.dot(n[i]) >= 0.0 or absf(n[i].length() - 1.0) > 0.01:
-			bad += 1
-	check(bad == 0, "todas las caras tienen orientación y normal coherentes")
-	return failed
+	for mesh in [lod0, lod1]:
+		var arr: Array = (mesh as ArrayMesh).surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		for i in range(0, v.size(), 3):
+			# Cara frontal en Godot = horaria: (b-a)x(c-a) apunta contra la normal exterior.
+			var g := (v[i + 1] - v[i]).cross(v[i + 2] - v[i])
+			if g.dot(n[i]) >= 0.0 or absf(n[i].length() - 1.0) > 0.01:
+				bad += 1
+	check(bad == 0, "%s: todas las caras tienen orientación y normal coherentes" % key)
+
+
+## Los dos ejércitos deben distinguirse de lejos: el color medio del LOD1 difiere.
+func _check_distinct() -> void:
+	var a := _mean_color(AssetRegistry.get_mesh("british_infantry", 1))
+	var b := _mean_color(AssetRegistry.get_mesh("german_infantry", 1))
+	var diff := absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)
+	check(diff > 0.12, "británicos y alemanes se distinguen por color a distancia (diferencia %.2f)" % diff)
+	# El alemán debe distinguirse por silueta: su casco es más ancho que el británico.
+	var wa := _helmet_width(AssetRegistry.get_mesh("british_infantry", 0))
+	var wb := _helmet_width(AssetRegistry.get_mesh("german_infantry", 0))
+	check(wb > wa, "el casco alemán tiene cubrenucas más ancho que el británico (%.2f vs %.2f m)" % [wb, wa])
+
+
+func _mean_color(mesh: Mesh) -> Color:
+	var cols: PackedColorArray = (mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var r := 0.0
+	var g := 0.0
+	var b := 0.0
+	for c in cols:
+		r += c.r
+		g += c.g
+		b += c.b
+	var n := float(cols.size())
+	return Color(r / n, g / n, b / n)
+
+
+func _helmet_width(mesh: Mesh) -> float:
+	var v: PackedVector3Array = (mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var lo := 1e9
+	var hi := -1e9
+	for p in v:
+		if p.y > 1.60 and p.y < 1.80:
+			lo = minf(lo, p.z)
+			hi = maxf(hi, p.z)
+	return hi - lo

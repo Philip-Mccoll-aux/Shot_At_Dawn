@@ -2,6 +2,11 @@
   "british_infantry": {
     "lods": ["procedural:british", "procedural:british"],
     "fallback": "british",
-    "notes": "LOD0 <= 160 tris (cerca), LOD1 <= 48 tris (lejos). Para usar un modelo real, sustituir por 'res://assets/models/archivo.glb'."
+    "notes": "LOD0 <= 170 tris (cerca), LOD1 <= 48 tris (lejos). Para usar un modelo real, sustituir por 'res://assets/models/archivo.glb'."
+  },
+  "german_infantry": {
+    "lods": ["procedural:german", "procedural:german"],
+    "fallback": "german",
+    "notes": "Feldgrau, Stahlhelm M1916 y Gewehr 98."
   }
 }

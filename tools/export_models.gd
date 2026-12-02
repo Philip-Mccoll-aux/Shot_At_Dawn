@@ -3,19 +3,20 @@ extends SceneTree
 ##   godot --headless --path . --script res://tools/export_models.gd
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute("res://assets/models")
-	for lod in 2:
-		var root := Node3D.new()
-		root.name = "british_infantry_lod%d" % lod
-		var mi := MeshInstance3D.new()
-		mi.name = "mesh"
-		mi.mesh = AssetRegistry.get_mesh("british_infantry", lod)
-		root.add_child(mi)
-		var doc := GLTFDocument.new()
-		var state := GLTFState.new()
-		var err := doc.append_from_scene(root, state)
-		var path := "res://assets/models/british_infantry_lod%d.glb" % lod
-		if err == OK:
-			err = doc.write_to_filesystem(state, path)
-		print("%s -> %s" % [path, "ok" if err == OK else "error %d" % err])
-		root.free()
+	for key in ["british_infantry", "german_infantry"]:
+		for lod in 2:
+			var root := Node3D.new()
+			root.name = "%s_lod%d" % [key, lod]
+			var mi := MeshInstance3D.new()
+			mi.name = "mesh"
+			mi.mesh = AssetRegistry.get_mesh(key, lod)
+			root.add_child(mi)
+			var doc := GLTFDocument.new()
+			var state := GLTFState.new()
+			var err := doc.append_from_scene(root, state)
+			var path := "res://assets/models/%s_lod%d.glb" % [key, lod]
+			if err == OK:
+				err = doc.write_to_filesystem(state, path)
+			print("%s -> %s" % [path, "ok" if err == OK else "error %d" % err])
+			root.free()
 	quit()
