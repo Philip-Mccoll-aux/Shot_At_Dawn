@@ -24,6 +24,7 @@ const REPAIR_WORK := 600  # s de trabajo en el sitio
 const PATROL_LOSS := 0.10
 const CASUALTY_REPORT_MIN := 50  # bajas por golpe que obligan a reportar
 const VISION_RADIUS := 1000.0  # m desde el puesto de mando (puesto de observación)
+const MOVE_TICK := 10  # s: las unidades avanzan por tramos y la velocidad se recalcula en cada uno
 
 var sim: Simulation
 var hq_pos := Vector2.ZERO
@@ -33,6 +34,12 @@ var belief: Dictionary = {}  # unit_id -> {pos, strength, status, observed_at, r
 var inbox: Array = []  # reportes recibidos por el mando, en orden de llegada
 var commands: Array = []  # registro de comandos del jugador: {t, name, args}
 var sent_orders: Array = []  # lo que el jugador sabe que envió: {order_id, unit, kind, channel, sent_at}
+## Desde dónde ve el jugador: [{pos, radius}]. Por defecto, el puesto de mando.
+var observers: Array = []
+## Multiplicador de velocidad de una unidad en una posición (alambradas, unidad clavada...). Lo fija la batalla.
+var speed_factor: Callable = func(_id: StringName, _pos: Vector2) -> float: return 1.0
+## Comandos que añaden otros módulos (la batalla): nombre -> Callable(args).
+var command_handlers: Dictionary = {}
 
 var _next_id: int = 1
 
@@ -48,6 +55,8 @@ func _init(sim_: Simulation) -> void:
 	sim.on(&"line_repaired", _on_line_repaired)
 	sim.on(&"line_checked", _on_line_checked)
 	sim.on(&"unit_hit", _on_unit_hit)
+	sim.on(&"move_step", _on_move_step)
+	observers = [{"pos": hq_pos, "radius": VISION_RADIUS}]
 
 
 # ------------------------------------------------------------------ construcción
@@ -66,6 +75,8 @@ func add_unit(id: StringName, display_name: String, pos: Vector2, strength: int,
 		"strength": strength,
 		"start_strength": strength,
 		"serial": 0,
+		"target": pos,
+		"side": &"british",
 	}
 	belief[id] = {
 		"pos": pos,
@@ -90,7 +101,8 @@ func add_line(unit_id: StringName) -> void:
 ## Programa los informes rutinarios. Llamar una vez al iniciar.
 func start() -> void:
 	for id in units:
-		sim.schedule(SITREP_INTERVAL, &"sitrep_due", {"unit": id})
+		if is_friendly(id):
+			sim.schedule(SITREP_INTERVAL, &"sitrep_due", {"unit": id})
 
 
 # ------------------------------------------------------------------ consultas
@@ -105,7 +117,19 @@ func position_of(unit_id: StringName, t: float) -> Vector2:
 
 
 func is_visible(unit_id: StringName) -> bool:
-	return hq_pos.distance_to(position_of(unit_id, sim.now)) <= VISION_RADIUS
+	return point_visible(position_of(unit_id, sim.now))
+
+
+## ¿Ve el jugador este punto desde algún puesto de observación?
+func point_visible(p: Vector2) -> bool:
+	for o: Dictionary in observers:
+		if (o["pos"] as Vector2).distance_to(p) <= float(o["radius"]):
+			return true
+	return false
+
+
+func is_friendly(unit_id: StringName) -> bool:
+	return units[unit_id].get("side", &"british") == &"british"
 
 
 func line_intact(unit_id: StringName) -> bool:
@@ -146,18 +170,22 @@ func replay(recorded: Array, end_time: int) -> void:
 func _execute(name: StringName, args: Dictionary) -> void:
 	match name:
 		&"order":
-			_issue_order(args["unit"], args["kind"], args.get("channel", &"wire"))
+			_issue_order(args["unit"], args["kind"], args.get("channel", &"wire"), args.get("target", null))
 		&"patrol_line":
 			_dispatch_patrol(args["unit"])
 		_:
-			push_error("comando desconocido: %s" % name)
+			if command_handlers.has(name):
+				(command_handlers[name] as Callable).call(args)
+			else:
+				push_error("comando desconocido: %s" % name)
 
 
-func _issue_order(unit_id: StringName, kind: StringName, channel: StringName) -> void:
+func _issue_order(unit_id: StringName, kind: StringName, channel: StringName, at: Variant = null) -> void:
 	var u: Dictionary = units[unit_id]
 	var target: Vector2
 	match kind:
 		&"advance": target = u["objective"]
+		&"advance_to": target = at if at != null else u["objective"]  # «avanzar aquí»
 		&"retreat": target = u["home"]
 		_: target = position_of(unit_id, sim.now)  # hold: se queda donde esté al recibirla
 	var payload := {
@@ -218,6 +246,8 @@ func _send_by_runner(arrive_event: StringName, payload: Dictionary, distance: fl
 ## `routine`: si la línea está cortada, los informes rutinarios no se envían (nadie gasta
 ## un corredor en "sin novedad"); los importantes salen por corredor.
 func _send_report(unit_id: StringName, kind: StringName, extra: Dictionary, routine: bool) -> void:
+	if not is_friendly(unit_id):
+		return  # el enemigo no informa al jugador
 	var u: Dictionary = units[unit_id]
 	var pos := position_of(unit_id, sim.now)
 	var payload := {
@@ -247,26 +277,93 @@ func _on_order_arrive(_s: Simulation, d: Dictionary) -> void:
 	if d["channel"] == &"wire" and not line_intact(id):
 		sim.schedule(0, &"msg_lost", {"what": &"order", "reason": &"line_cut", "unit": id})
 		return
+	if _apply_order(id, d["kind"], d["target"]):
+		_send_report(id, &"ack", {"order_id": d["order_id"], "order": d["kind"]}, false)
+
+
+## Aplica una orden que ya llegó a la unidad. Devuelve false si la unidad ya no existe.
+func _apply_order(id: StringName, kind: StringName, target: Vector2) -> bool:
+	if units[id]["strength"] <= 0:
+		return false
+	if kind == &"hold":
+		halt(id, &"holding")
+	else:
+		move_unit(id, target, &"retreating" if kind == &"retreat" else &"advancing")
+	return true
+
+
+## Orden sin mensaje: el silbato de la hora cero, acordada de antemano. Informa de que se cumplió.
+func order_direct(id: StringName, kind: StringName, target: Variant = null) -> void:
+	var t: Vector2 = target if target != null else units[id]["objective"]
+	if _apply_order(id, kind, t):
+		_send_report(id, &"zero_hour", {}, false)
+
+
+## Informe importante de una unidad (lo usa la batalla: clavados, en retirada, trinchera tomada...).
+func report(id: StringName, kind: StringName, extra: Dictionary = {}) -> void:
+	_send_report(id, kind, extra, false)
+
+
+## Pone una unidad en marcha hacia `target` (por tramos; ver `_step`).
+func move_unit(id: StringName, target: Vector2, status: StringName) -> void:
 	var u: Dictionary = units[id]
-	if u["strength"] <= 0:
-		return
 	var p := position_of(id, sim.now)
 	u["serial"] += 1
 	u["from"] = p
+	u["to"] = p
 	u["depart"] = sim.now
-	var kind: StringName = d["kind"]
-	if kind == &"hold":
+	u["arrive"] = sim.now
+	u["target"] = target
+	u["status"] = status
+	_step(id)
+
+
+## Detiene una unidad donde esté.
+func halt(id: StringName, status: StringName = &"holding") -> void:
+	var u: Dictionary = units[id]
+	var p := position_of(id, sim.now)
+	u["serial"] += 1
+	u["from"] = p
+	u["to"] = p
+	u["depart"] = sim.now
+	u["arrive"] = sim.now
+	u["target"] = p
+	u["status"] = status
+
+
+func _on_move_step(_s: Simulation, d: Dictionary) -> void:
+	if units[d["unit"]]["serial"] == d["serial"]:
+		_step(d["unit"])
+
+
+## Un tramo de marcha: la velocidad sale de `speed_factor` (alambradas, clavados, huida).
+func _step(id: StringName) -> void:
+	var u: Dictionary = units[id]
+	var p := position_of(id, sim.now)
+	var target: Vector2 = u["target"]
+	var remaining := p.distance_to(target)
+	u["from"] = p
+	u["depart"] = sim.now
+	if remaining < 0.5:
+		u["to"] = target
+		u["arrive"] = sim.now
+		sim.schedule(0, &"unit_arrived", {"unit": id, "serial": u["serial"]})
+		return
+	var speed := UNIT_SPEED * float(speed_factor.call(id, p))
+	if speed <= 0.001:
 		u["to"] = p
 		u["arrive"] = sim.now
-		u["status"] = &"holding"
-	else:
-		var target: Vector2 = d["target"]
-		var dur := int(ceil(p.distance_to(target) / UNIT_SPEED))
+		sim.schedule(MOVE_TICK, &"move_step", {"unit": id, "serial": u["serial"]})
+		return
+	if speed * MOVE_TICK >= remaining:
+		var dur := maxi(1, int(ceil(remaining / speed)))
 		u["to"] = target
 		u["arrive"] = sim.now + dur
-		u["status"] = &"advancing" if kind == &"advance" else &"retreating"
 		sim.schedule(dur, &"unit_arrived", {"unit": id, "serial": u["serial"]})
-	_send_report(id, &"ack", {"order_id": d["order_id"], "order": kind}, false)
+	else:
+		u["to"] = p + (target - p).normalized() * speed * MOVE_TICK
+		u["arrive"] = sim.now + MOVE_TICK
+		sim.schedule(MOVE_TICK, &"move_step", {"unit": id, "serial": u["serial"]})
 
 
 func _on_unit_arrived(_s: Simulation, d: Dictionary) -> void:

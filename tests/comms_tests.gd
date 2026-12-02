@@ -60,7 +60,8 @@ func test_unit_movement() -> void:
 	var mid := c.position_of(&"bn1", c.sim.now)
 	var expect := (u["from"] as Vector2).lerp(u["to"], 0.5)
 	check(mid.distance_to(expect) < 2.0, "la unidad avanza por interpolación")
-	c.sim.run_until(Comms.WIRE_DELAY + dur + 10)
+	var total := int(ceil((u["from"] as Vector2).distance_to(u["objective"]) / Comms.UNIT_SPEED)) + 2 * Comms.MOVE_TICK
+	c.sim.run_until(Comms.WIRE_DELAY + total)
 	check(c.position_of(&"bn1", c.sim.now) == c.units[&"bn1"]["objective"], "la unidad llega al objetivo")
 	check(c.units[&"bn1"]["status"] == &"holding", "al llegar queda en espera")
 

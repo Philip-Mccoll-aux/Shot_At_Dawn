@@ -1,0 +1,300 @@
+class_name BattleTests
+extends RefCounted
+## La batalla jugable (sim/battle.gd) y el consejo de guerra (sim/discipline.gd).
+## Incluye «pruebas de equilibrio»: metas de diseño que un ajuste futuro no debe romper sin querer.
+
+var failed := 0
+var completed := false
+
+
+func check(cond: bool, name: String) -> void:
+	if cond:
+		print("  ok   ", name)
+	else:
+		print("  FAIL ", name)
+		failed += 1
+
+
+func run() -> int:
+	test_barrage_and_plan()
+	test_zero_hour()
+	test_artillery_orders()
+	test_fire_and_cover()
+	test_morale_states()
+	test_assault_and_counterattack()
+	test_reports_and_replay()
+	test_end()
+	test_balance()
+	test_discipline()
+	completed = true
+	return failed
+
+
+func _b(seed_value: int = 1916) -> Battle:
+	return DemoScenario.build_battle(seed_value)
+
+
+## Coloca una unidad en un punto ya (para preparar situaciones de prueba).
+func _place(b: Battle, id: StringName, p: Vector2, status: StringName = &"holding") -> void:
+	var u: Dictionary = b.comms.units[id]
+	u["from"] = p
+	u["to"] = p
+	u["target"] = p
+	u["depart"] = b.sim.now
+	u["arrive"] = b.sim.now
+	u["serial"] += 1
+	u["status"] = status
+
+
+func test_barrage_and_plan() -> void:
+	var b := _b()
+	check(b.barrage_active(&"s1") and b.german_suppressed(&"s1"), "antes de la hora cero la barrera cae y los alemanes están en los refugios")
+	var w0: float = b.sectors[&"s1"]["wire"]
+	b.sim.run_until(3000)
+	check(float(b.sectors[&"s1"]["wire"]) < w0 and float(b.sectors[&"s1"]["wire"]) > w0 - 0.2, "la barrera corta la alambrada, pero poco (%.2f -> %.2f)" % [w0, b.sectors[&"s1"]["wire"]])
+	b.comms.command(&"plan_lift", {"sector": &"s1", "t": 5700})
+	b.comms.command(&"plan_assault", {"unit": &"bn3", "on": true})
+	check(int(b.sectors[&"s1"]["lift_at"]) == 5700 and b.plan["assault"][&"bn3"], "antes de la hora cero el plan se puede cambiar")
+	b.comms.command(&"plan_lift", {"sector": &"s2", "t": 99999})
+	check(int(b.sectors[&"s2"]["lift_at"]) == Battle.ZERO_HOUR + 900, "la hora de levantar la barrera se limita a ±15 min de la hora cero")
+	b.sim.run_until(5701)
+	check(not b.barrage_active(&"s1") and b.german_suppressed(&"s1"), "al levantar la barrera, los alemanes tardan en salir de los refugios")
+	b.sim.run_until(5700 + Battle.RECOVER_MAX + 10)
+	check(not b.german_suppressed(&"s1"), "pasado ese tiempo, las ametralladoras están montadas")
+	var r: int = b.sectors[&"s1"]["recover"]
+	check(r >= Battle.RECOVER_MIN and r <= Battle.RECOVER_MAX, "el tiempo hasta el parapeto es incierto (%d s)" % r)
+	b.comms.command(&"plan_lift", {"sector": &"s1", "t": 5100})
+	b.comms.command(&"plan_assault", {"unit": &"bn3", "on": false})
+	check(int(b.sectors[&"s1"]["lift_at"]) == 5700 and b.plan["assault"][&"bn3"], "después de la hora cero el plan ya no se puede cambiar")
+
+
+func test_zero_hour() -> void:
+	var b := _b()
+	b.sim.run_until(Battle.ZERO_HOUR - 1)
+	check(b.comms.units[&"bn1"]["status"] == &"holding" and not b.started, "hasta la hora cero nadie sale")
+	b.sim.run_until(Battle.ZERO_HOUR)
+	check(b.started and b.comms.units[&"bn1"]["status"] == &"advancing" and b.comms.units[&"bn2"]["status"] == &"advancing",
+		"a las 07:30 los batallones del plan salen al silbato, sin mensajes (también el 2.º, con su línea cortada)")
+	check(b.comms.units[&"bn3"]["status"] == &"holding", "la reserva no sale si el plan no lo dice")
+	b.sim.run_until(Battle.ZERO_HOUR + 10)
+	var got := b.comms.inbox.filter(func(r: Dictionary) -> bool: return r["kind"] == &"zero_hour")
+	check(got.size() >= 1, "el batallón con línea informa de que salió")
+
+
+func test_artillery_orders() -> void:
+	var b := _b()
+	b.comms.command(&"plan_lift", {"sector": &"s1", "t": 5700})
+	b.sim.run_until(5420)
+	b.comms.command(&"lift_barrage", {"sector": &"s1"})
+	check(int(b.sectors[&"s1"]["lift_at"]) == 5420 + Battle.LIFT_DELAY, "«levantar la barrera» surte efecto un minuto después (la orden va a las baterías)")
+	b.sim.run_until(5600)
+	var shells: int = b.sectors[&"s1"]["shells"]
+	b.comms.command(&"fire_mission", {"sector": &"s1"})
+	check(int(b.sectors[&"s1"]["shells"]) == shells - 1, "una misión de fuego gasta munición")
+	check(not b.barrage_active(&"s1"), "la misión necesita dos minutos de preparación")
+	b.sim.run_until(5600 + Battle.MISSION_PREP + 5)
+	check(b.barrage_active(&"s1") and b.german_suppressed(&"s1"), "durante la misión los alemanes vuelven a los refugios")
+	b.comms.command(&"fire_mission", {"sector": &"s1"})
+	check(int(b.sectors[&"s1"]["shells"]) == shells - 1, "no se pide otra misión mientras dura la primera")
+	b.sim.run_until(5600 + Battle.MISSION_PREP + Battle.MISSION_LENGTH + 5)
+	check(not b.barrage_active(&"s1"), "la misión termina a los diez minutos")
+	b.sectors[&"s1"]["shells"] = 0
+	b.comms.command(&"fire_mission", {"sector": &"s1"})
+	b.sim.run_until(b.sim.now + Battle.MISSION_PREP + 20)
+	check(not b.barrage_active(&"s1"), "sin munición no hay misión")
+
+
+func test_fire_and_cover() -> void:
+	# Fuego propio: hombres junto a la trinchera alemana mientras cae la barrera
+	var b := _b()
+	b.sim.run_until(3000)
+	_place(b, &"bn1", Vector2(1200, 205))
+	var s0: int = b.comms.units[&"bn1"]["strength"]
+	b.sim.run_until(3300)
+	check(int(b.comms.units[&"bn1"]["strength"]) < s0 and b.friendly_fire_losses > 0, "la barrera propia mata a los hombres que están junto a la trinchera alemana (%d bajas)" % (s0 - int(b.comms.units[&"bn1"]["strength"])))
+	# Al descubierto contra ametralladoras montadas
+	var c := _b()
+	c.comms.command(&"plan_lift", {"sector": &"s1", "t": 4600})
+	c.comms.command(&"plan_assault", {"unit": &"bn1", "on": false})  # que el silbato no lo saque de la trinchera
+	c.sim.run_until(4800 + Battle.RECOVER_MAX)
+	_place(c, &"bn1", Vector2(1050, 205))
+	var a0: int = c.comms.units[&"bn1"]["strength"]
+	c.sim.run_until(c.sim.now + 120)
+	var lost_open := a0 - int(c.comms.units[&"bn1"]["strength"])
+	check(lost_open > 15, "al descubierto ante ametralladoras montadas se cae deprisa (%d en 2 min)" % lost_open)
+	_place(c, &"bn1", Vector2(910, 205))
+	var t0: int = c.comms.units[&"bn1"]["strength"]
+	c.sim.run_until(Battle.COUNTER_START - 10)  # antes de la contrabatería: solo cuentan las ametralladoras
+	check(t0 - int(c.comms.units[&"bn1"]["strength"]) <= 2, "en su trinchera nadie les dispara con ametralladora (%d bajas en %d s)" % [t0 - int(c.comms.units[&"bn1"]["strength"]), Battle.COUNTER_START - 10 - 5120])
+	var p := Vector2(1050, 205)
+	c.comms.units[&"bn1"]["routed"] = false  # medir la alambrada con una unidad que avanza, no que huye
+	c.comms.units[&"bn1"]["status"] = &"advancing"
+	check(c.exposure(&"bn1", p) == 1.0 and c.exposure(&"bn1", Vector2(1180, 205)) > 1.0, "en la alambrada se está más expuesto que en campo abierto")
+	var w: float = c.sectors[&"s1"]["wire"]
+	var sf := c.speed_factor(&"bn1", Vector2(1180, 205))
+	check(absf(sf - maxf(0.15, 1.0 - 0.8 * w)) < 0.001 and sf < 0.6 and c.speed_factor(&"bn1", Vector2(1050, 205)) == 1.0,
+		"la alambrada frena según lo intacta que esté (%.2f con alambrada al %.0f %%)" % [sf, w * 100.0])
+
+
+func test_morale_states() -> void:
+	var b := _b()
+	b.comms.command(&"plan_lift", {"sector": &"s1", "t": 4600})
+	b.comms.command(&"plan_assault", {"unit": &"bn1", "on": false})
+	b.sim.run_until(4800 + Battle.RECOVER_MAX)
+	_place(b, &"bn1", Vector2(1000, 205), &"advancing")
+	b.comms.units[&"bn1"]["morale"] = 34.0
+	b.comms.units[&"bn1"]["target"] = Vector2(1250, 205)
+	b.sim.run_until(b.sim.now + Battle.TICK)
+	check(b.comms.units[&"bn1"]["status"] == &"pinned", "con la moral baja, una unidad que avanza bajo el fuego se tira al suelo")
+	check(b.exposure(&"bn1", b.comms.position_of(&"bn1", b.sim.now)) < 0.1, "clavados en los cráteres casi no reciben fuego")
+	var x0 := b.comms.position_of(&"bn1", b.sim.now).x
+	b.sim.run_until(b.sim.now + 300)
+	check(absf(b.comms.position_of(&"bn1", b.sim.now).x - x0) < 0.5 or b.comms.units[&"bn1"]["routed"], "clavados no avanzan")
+	var d0 := b.detained
+	b.comms.units[&"bn1"]["morale"] = 10.0
+	b.comms.units[&"bn1"]["status"] = &"advancing"
+	b.sim.run_until(b.sim.now + Battle.TICK)
+	check(b.comms.units[&"bn1"]["routed"] and b.comms.units[&"bn1"]["status"] == &"retreating" and b.detained > d0,
+		"con la moral por el suelo huyen hacia su trinchera y hay hombres detenidos (%d)" % (b.detained - d0))
+	b.sim.run_until(b.sim.now + 900)
+	var u: Dictionary = b.comms.units[&"bn1"]
+	check(b.comms.position_of(&"bn1", b.sim.now).distance_to(u["home"]) < 1.0, "los que huyen llegan a su trinchera")
+	# Clavados demasiado tiempo: vuelven arrastrándose
+	var c := _b()
+	c.sim.run_until(Battle.ZERO_HOUR + 60)
+	_place(c, &"bn3", Vector2(1100, 260), &"pinned")
+	c.sim.run_until(c.sim.now + Battle.PINNED_CRAWL_BACK + 30)
+	check(c.comms.units[&"bn3"]["crawling"] or c.comms.position_of(&"bn3", c.sim.now).x < 1100.0, "tras 40 minutos clavados vuelven arrastrándose")
+
+
+func test_assault_and_counterattack() -> void:
+	# Llegar con los alemanes aún en los refugios: se toma la trinchera
+	var b := _b()
+	b.sim.run_until(5390)
+	_place(b, &"bn1", Vector2(1235, 200), &"advancing")
+	b.comms.units[&"bn1"]["target"] = Vector2(1250, 205)
+	b.sim.run_until(5420)
+	check(b.sectors[&"s1"]["captured"] and b.comms.units[&"g1"]["routed"], "un asalto con los alemanes aún en los refugios toma la trinchera")
+	# Contraataque contra una guarnición débil
+	b.comms.units[&"bn1"]["strength"] = 200
+	b.sim.run_until(int(b.sectors[&"s1"]["captured_at"]) + Battle.COUNTERATTACK_AFTER + 20)
+	check(not b.sectors[&"s1"]["captured"] and b.comms.units[&"bn1"]["routed"], "una hora después contraatacan: una guarnición débil pierde la trinchera")
+	# Con refuerzos se aguanta
+	var c := _b(7)
+	c.sim.run_until(5390)
+	_place(c, &"bn1", Vector2(1235, 200), &"advancing")
+	c.comms.units[&"bn1"]["target"] = Vector2(1250, 205)
+	c.sim.run_until(5420)
+	_place(c, &"bn3", Vector2(1250, 230))
+	c.sim.run_until(int(c.sectors[&"s1"]["captured_at"]) + Battle.COUNTERATTACK_AFTER + 20)
+	check(c.sectors[&"s1"]["captured"], "con la reserva en la trinchera tomada, el contraataque se rechaza")
+	# Asalto contra ametralladoras montadas y una guarnición entera: fracasa
+	var d := _b()
+	d.comms.command(&"plan_lift", {"sector": &"s1", "t": 4600})
+	d.sim.run_until(4800 + Battle.RECOVER_MAX)
+	_place(d, &"bn1", Vector2(1235, 200), &"advancing")
+	d.comms.units[&"bn1"]["strength"] = 400
+	d.comms.units[&"bn1"]["target"] = Vector2(1250, 205)
+	d.sim.run_until(d.sim.now + 20)
+	check(not d.sectors[&"s1"]["captured"] and d.comms.units[&"bn1"]["status"] == &"pinned", "un asalto débil contra una trinchera guarnecida fracasa y deja a la unidad clavada")
+
+
+func test_reports_and_replay() -> void:
+	var b := _b()
+	b.sim.run_until(Battle.DAY_END + 10)
+	var enemy_reports := b.comms.inbox.filter(func(r: Dictionary) -> bool: return not b.comms.is_friendly(r["unit"]))
+	check(enemy_reports.is_empty(), "los alemanes nunca informan al jugador")
+	var kinds := {}
+	for r: Dictionary in b.comms.inbox:
+		kinds[r["kind"]] = true
+	check(kinds.has(&"pinned") or kinds.has(&"routed") or kinds.has(&"casualties"), "la batalla llega al jugador como informes (%s)" % str(kinds.keys()))
+	# Replay con órdenes de la batalla
+	var live := _b(42)
+	live.comms.command(&"plan_lift", {"sector": &"s1", "t": 5700})
+	live.sim.run_until(4200)
+	live.comms.command(&"order", {"unit": &"bn1", "kind": &"advance_to", "channel": &"wire", "target": Vector2(1080, 205)})
+	live.sim.run_until(5500)
+	live.comms.command(&"order", {"unit": &"bn3", "kind": &"advance", "channel": &"wire"})
+	live.sim.run_until(6000)
+	live.comms.command(&"fire_mission", {"sector": &"s2"})
+	live.sim.run_until(9000)
+	var re := _b(42)
+	re.comms.replay(live.comms.commands, 9000)
+	check(re.state_digest() == live.state_digest() and re.sim.log_hash == live.sim.log_hash, "la batalla se reproduce idéntica a partir de las órdenes grabadas")
+
+
+func test_end() -> void:
+	var b := _b()
+	b.sim.run_until(Battle.DAY_END + 1)
+	check(b.ended and b.result["why"] == &"day_end" and b.result.has("rating"), "a las 11:30 termina el día con un resultado")
+	var keys := ["rating", "taken", "british_losses", "german_losses", "detained", "loss_ratio", "friendly_fire"]
+	var ok := true
+	for k in keys:
+		if not b.result.has(k):
+			ok = false
+	check(ok, "el resultado trae lo necesario para la pantalla final")
+	var c := _b()
+	c.sim.run_until(6000)
+	c.comms.command(&"end_day", {})
+	check(c.ended and c.result["why"] == &"called_off" and c.result["t"] == 6000, "el jugador puede suspender el ataque")
+	var n := c.sim.events_processed
+	c.sim.run_until(9000)
+	var tick_more := c.sim.events_processed - n
+	check(tick_more < 200, "tras el final la batalla deja de correr")
+	# Calificación
+	check(c.result["rating"] in [&"disaster", &"repulsed", &"partial", &"pyrrhic", &"victory"], "la calificación es una de las previstas (%s)" % c.result["rating"])
+
+
+func test_balance() -> void:
+	var default_caps := 0
+	var default_loss := 0.0
+	var reserve_holds := 0
+	for seed_value in [1916, 7, 42, 99]:
+		var a := _b(seed_value)
+		a.sim.run_until(Battle.DAY_END + 1)
+		default_caps += int(a.result["taken"])
+		default_loss += float(a.result["british_losses"]) / 1600.0
+		var d := _b(seed_value)
+		for sid in [&"s1", &"s2"]:
+			d.comms.command(&"plan_lift", {"sector": sid, "t": 5700})
+		d.sim.run_until(4200)
+		d.comms.command(&"order", {"unit": &"bn1", "kind": &"advance_to", "channel": &"wire", "target": Vector2(1080, 205)})
+		d.sim.run_until(5400)
+		d.comms.command(&"order", {"unit": &"bn3", "kind": &"advance", "channel": &"wire"})
+		d.sim.run_until(Battle.DAY_END + 1)
+		if d.sectors[&"s1"]["captured"]:
+			reserve_holds += 1
+	var avg := default_loss / 4.0
+	check(default_caps == 0 and avg > 0.45 and avg < 0.9, "equilibrio: el plan por defecto repite el desastre histórico (0 trincheras, %.0f %% de bajas atacantes)" % (avg * 100.0))
+	check(reserve_holds >= 3, "equilibrio: barrera tardía, salir antes y mandar la reserva sostiene el sector 1 (%d de 4)" % reserve_holds)
+
+
+func test_discipline() -> void:
+	check(Discipline.cases(0, ["1st Bn"], 1).is_empty(), "sin detenidos no hay consejos de guerra")
+	var cs := Discipline.cases(20, ["1st Bn", "2nd Bn"], 1916)
+	check(cs.size() == 4 and Discipline.cases(3, ["1st Bn"], 1).size() == 1, "un caso por cada ~6 detenidos, entre 1 y 4")
+	var names := {}
+	for c: Dictionary in cs:
+		names[c["name"]] = true
+	check(names.size() == cs.size(), "cada acusado es una persona distinta")
+	check(var_to_str(cs) == var_to_str(Discipline.cases(20, ["1st Bn", "2nd Bn"], 1916)), "los casos son deterministas")
+	var s0 := Discipline.new_state()
+	var plain := {"name": "x", "unit": "1st Bn", "charge": &"desertion", "context": &"first_offence"}
+	var shock := {"name": "y", "unit": "1st Bn", "charge": &"desertion", "context": &"shell_shock"}
+	var ex := Discipline.apply(s0, plain, &"execute")
+	var ab := Discipline.apply(s0, plain, &"absolve")
+	check(ex["pressure"] < s0["pressure"] and ex["morale"] < s0["morale"] and ex["mutiny"] > s0["mutiny"] and ex["executed"] == 1,
+		"fusilar contenta al alto mando, pero hunde la moral y alimenta el motín")
+	check(ab["pressure"] > s0["pressure"] and ab["desertion"] > s0["desertion"] and ab["absolved"] == 1,
+		"absolver enfada al alto mando y anima a desertar")
+	var ex_shock := Discipline.apply(s0, shock, &"execute")
+	check(ex_shock["morale"] < ex["morale"] and ex_shock["mutiny"] > ex["mutiny"], "fusilar a un hombre con neurosis de guerra cuesta más moral y más riesgo de motín")
+	check(s0["executed"] == 0, "aplicar un veredicto no modifica el estado anterior")
+	var st := s0
+	for i in 6:
+		st = Discipline.apply(st, shock, &"execute")
+	check("dc_mutiny" in Discipline.outcome_keys(st), "muchos fusilamientos llevan a hablar de motín")
+	var st2 := s0
+	for i in 4:
+		st2 = Discipline.apply(st2, plain, &"absolve")
+	check("dc_pressure" in Discipline.outcome_keys(st2), "absolverlo todo pone al alto mando en contra")
