@@ -3,6 +3,7 @@ extends RefCounted
 ## Constructor de mallas low-poly con sombreado plano y color por vértice.
 ## Cada cara tiene sus propios vértices (aspecto facetado) y el color se guarda en
 ## ARRAY_COLOR, así un modelo entero usa un solo material y una sola llamada de dibujo.
+## Los colores se dan en sRGB y se guardan en lineal (como exige glTF y evita un `pow` por vértice).
 ## Convención de modelos del juego: 1 unidad = 1 m, +Y arriba, mira hacia -Z, pies en y = 0.
 
 var _verts := PackedVector3Array()
@@ -27,9 +28,10 @@ func add_tri(a: Vector3, b: Vector3, c: Vector3, color: Color, outward: Vector3)
 		c = t
 		n = -n
 	n = n.normalized() * -1.0  # tras el posible intercambio, la normal exterior es la opuesta
+	var lin := color.srgb_to_linear()
 	_verts.append_array([a, b, c])
 	_norms.append_array([n, n, n])
-	_cols.append_array([color, color, color])
+	_cols.append_array([lin, lin, lin])
 
 
 func add_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, center: Vector3) -> void:

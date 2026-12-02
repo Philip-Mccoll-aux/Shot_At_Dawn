@@ -6,6 +6,7 @@ extends Node3D
 ## `visible_instance_count`.
 
 const SHADER := preload("res://view/crowd.gdshader")
+const FAR_SHADER := preload("res://view/crowd_far.gdshader")
 const SHADOW := preload("res://view/crowd_shadow.gdshader")
 const LOD_SWITCH := 160.0  # metros por defecto a los que se cambia al modelo simple
 const SHADOW_RANGE := 200.0  # metros hasta los que se dibuja la sombra falsa
@@ -20,6 +21,8 @@ var blob_shadows := true
 var lod_switch: float = LOD_SWITCH
 ## Solo para medir: false desactiva la lectura de altura en el shader.
 var use_height := true
+## Distancia a partir de la cual cada soldado es un impostor de 8 triángulos. 0 = desactivado.
+var lod2_switch: float = 0.0
 
 var _forms: Array[Node3D] = []
 var _shadow_mesh: ArrayMesh
@@ -59,7 +62,7 @@ func add_formation(count: int, spacing: float, columns: int, tint: Color, walkin
 		var x := -rank * spacing * 1.4 + rng.randf_range(-0.5, 0.5) * spacing * 0.4
 		var yaw := -PI * 0.5 + rng.randf_range(-0.15, 0.15)
 		transforms.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0, z)))
-	for lod in 2:
+	for lod in (3 if lod2_switch > 0.0 else 2):
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = AssetRegistry.get_mesh(asset_key, lod)
@@ -67,22 +70,29 @@ func add_formation(count: int, spacing: float, columns: int, tint: Color, walkin
 		for k in count:
 			mm.set_instance_transform(k, transforms[k])
 		var mat := ShaderMaterial.new()
-		mat.shader = SHADER
+		mat.shader = FAR_SHADER if lod == 2 else SHADER
 		mat.set_shader_parameter("height_tex", _height_tex)
 		mat.set_shader_parameter("terrain_origin", _rect.position)
 		mat.set_shader_parameter("terrain_size", _rect.size)
-		mat.set_shader_parameter("tint", tint)
-		mat.set_shader_parameter("walk", 1.0 if walking else 0.0)
-		mat.set_shader_parameter("use_height", 1.0 if use_height else 0.0)
+		if lod < 2:
+			mat.set_shader_parameter("tint", tint)
+			mat.set_shader_parameter("walk", 1.0 if walking else 0.0)
+			mat.set_shader_parameter("use_height", 1.0 if use_height else 0.0)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.material_override = mat
 		mmi.extra_cull_margin = 80.0  # el shader sube las instancias sobre el suelo
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.name = "lod%d" % lod
+		var last_near := lod2_switch > 0.0
 		if lod == 0:
 			mmi.visibility_range_end = lod_switch
-		else:
+		elif lod == 1:
 			mmi.visibility_range_begin = lod_switch
+			if last_near:
+				mmi.visibility_range_end = lod2_switch
+		else:
+			mmi.visibility_range_begin = lod2_switch
 		form.add_child(mmi)
 	form.add_child(_make_shadow(transforms, count))
 	add_child(form)
@@ -147,5 +157,5 @@ static func set_alive(form: Node3D, alive: int) -> void:
 
 static func set_walking(form: Node3D, walking: bool) -> void:
 	for c in form.get_children():
-		if c.name != "shadow":
+		if c.name != "shadow" and c.name != "lod2":
 			((c as MultiMeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("walk", 1.0 if walking else 0.0)

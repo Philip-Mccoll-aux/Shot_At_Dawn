@@ -34,12 +34,14 @@ func _ready() -> void:
 	gm.albedo_color = Color(0.28, 0.24, 0.17)
 	ground.material_override = gm
 	add_child(ground)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 1.0
+	# Mismo tratamiento de color que el juego: el color del vértice ya está en lineal y se multiplica
+	# por la misma ganancia (así el visor enseña lo que se verá en la escena).
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nrender_mode diffuse_lambert, specular_disabled, cull_disabled;\nvoid fragment() { ALBEDO = COLOR.rgb * 1.7; ROUGHNESS = 1.0; }"
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
 	# Una fila por asset: LOD0 desde cuatro ángulos y LOD1 desde dos. El soldado mira hacia -Z.
-	var views := [[0, PI, -2.7], [0, PI * 0.75, -1.5], [0, PI * 0.5, -0.3], [0, 0.0, 0.9], [1, PI, 2.3], [1, PI * 0.5, 3.4]]
+	var views := [[0, PI, -2.9], [0, PI * 0.75, -1.8], [0, PI * 0.5, -0.7], [0, 0.0, 0.4], [1, PI, 1.5], [1, PI * 0.5, 2.5], [2, PI, 3.5], [2, PI * 0.25, 4.3]]
 	for row in _assets.size():
 		for v in views:
 			var lod: int = v[0]

@@ -23,13 +23,16 @@ void vertex() {
 	vec2 uv = (origin.xz - terrain_origin) / terrain_size;
 	float h = use_height > 0.5 ? textureLod(height_tex, uv, 0.0).r : flat_height;
 	float id = float(INSTANCE_ID);
-	float phase = TIME * 6.0 + id * 1.7;
-	float leg = smoothstep(0.85, 0.1, VERTEX.y);
-	float side = VERTEX.x >= 0.0 ? 3.14159 : 0.0;
-	VERTEX.z += walk * sin(phase + side) * 0.20 * leg;
-	float bob = walk * abs(sin(phase)) * 0.04;
+	float bob = 0.0;
+	if (walk > 0.5) {
+		float phase = TIME * 6.0 + id * 1.7;
+		float leg = smoothstep(0.85, 0.1, VERTEX.y);
+		float side = VERTEX.x >= 0.0 ? 3.14159 : 0.0;
+		VERTEX.z += sin(phase + side) * 0.20 * leg;
+		bob = abs(sin(phase)) * 0.04;
+	}
 	VERTEX.y += (h - origin.y) + bob;
-	v_color = pow(COLOR.rgb, vec3(2.2));
+	v_color = COLOR.rgb; // ya en lineal (LowPoly lo guarda así)
 	v_var = fract(id * 0.61803);
 }
 

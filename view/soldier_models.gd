@@ -6,6 +6,7 @@ extends RefCounted
 
 const LOD0_BUDGET := 170
 const LOD1_BUDGET := 48
+const LOD2_BUDGET := 12
 
 # Paleta del caqui británico de 1916 (valores sRGB; el shader los pasa a lineal).
 const KHAKI := Color(0.46, 0.41, 0.26)
@@ -93,3 +94,37 @@ static func _german_lod1() -> ArrayMesh:
 	m.add_box(Vector3(0, 1.14, 0.03), Vector3(0.42, 0.62, 0.30), FELDGRAU, Basis.IDENTITY, 1.1)  # tronco con Tornister
 	m.add_frustum(Vector3(0, 1.48, 0.0), 0.19, 0.10, 0.27, 6, STAHLHELM)  # cabeza y casco juntos (más ancho)
 	return m.build()
+
+
+## Impostor lejano: dos planos cruzados con degradado de color (piernas oscuras, torso claro).
+## 8 triángulos y 12 vértices (el LOD1 tiene 114). Las normales apuntan hacia arriba para recibir la misma luz que el suelo.
+static func far(side: String) -> ArrayMesh:
+	var low: Color = FELDGRAU_DARK if side == "german" else KHAKI_DARK
+	var high: Color = FELDGRAU if side == "german" else KHAKI
+	var helm: Color = STAHLHELM if side == "german" else HELMET
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for plane in 2:
+		var d := Vector3(0.28, 0, 0) if plane == 0 else Vector3(0, 0, 0.28)
+		var base := verts.size()
+		# abajo (pies), pecho y casco: tres filas de dos vértices -> 4 triángulos
+		for row in [[0.0, low], [1.25, high], [1.74, helm]]:
+			verts.append(Vector3(0, row[0], 0) - d)
+			verts.append(Vector3(0, row[0], 0) + d * (0.8 if row[0] > 1.5 else 1.0))
+			var c: Color = (row[1] as Color).srgb_to_linear()
+			cols.append(c)
+			cols.append(c)
+			norms.append(Vector3.UP)
+			norms.append(Vector3.UP)
+		idx.append_array([base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 5, base + 2, base + 5, base + 4])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh

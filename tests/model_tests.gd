@@ -28,6 +28,10 @@ func _check_asset(key: String) -> void:
 	var t1 := AssetRegistry.triangles(lod1)
 	check(t0 > 0 and t0 <= SoldierModels.LOD0_BUDGET, "%s LOD0 dentro de presupuesto (%d de %d tris)" % [key, t0, SoldierModels.LOD0_BUDGET])
 	check(t1 > 0 and t1 <= SoldierModels.LOD1_BUDGET, "%s LOD1 dentro de presupuesto (%d de %d tris)" % [key, t1, SoldierModels.LOD1_BUDGET])
+	var far := AssetRegistry.get_mesh(key, 2)
+	var t2 := AssetRegistry.triangles(far)
+	check(t2 > 0 and t2 <= SoldierModels.LOD2_BUDGET, "%s LOD2 (impostor) dentro de presupuesto (%d de %d tris)" % [key, t2, SoldierModels.LOD2_BUDGET])
+	check(far.get_aabb().size.y > 1.6 and far.get_aabb().size.y < 1.82, "%s: el impostor mantiene la altura" % key)
 	var box := lod0.get_aabb()
 	check(box.size.y > 1.70 and box.size.y < 1.82, "%s: altura real de un hombre (%.2f m)" % [key, box.size.y])
 	check(absf(box.position.y) < 0.01, "%s: los pies están en y = 0" % key)
@@ -64,9 +68,10 @@ func _mean_color(mesh: Mesh) -> Color:
 	var g := 0.0
 	var b := 0.0
 	for c in cols:
-		r += c.r
-		g += c.g
-		b += c.b
+		var srgb := c.linear_to_srgb()  # los modelos guardan lineal; se compara como lo ve el ojo
+		r += srgb.r
+		g += srgb.g
+		b += srgb.b
 	var n := float(cols.size())
 	return Color(r / n, g / n, b / n)
 

@@ -39,13 +39,34 @@ de gastar; las sombras reales no caben en la Pi.
 
 La selección es automática según la GPU (`WorldView.tier_for_gpu`) y se puede forzar con `--tier=N`.
 
-### Ajustes hechos tras la medición
+### Ajustes hechos tras la primera medición
 
-- Low sube de 800 a 2000 soldados (cuesta ~4 fps).
-- Terreno cercano con 30 segmentos por chunk en vez de 40 (44 % menos triángulos cerca).
-- Sombras falsas por soldado (hexágono difuminado) en lugar de reales.
+- Low sube de 800 a 2000 soldados.
+- Terreno cercano con 30 segmentos por chunk en vez de 40: el detalle de 900 m pasó de costar −8 a −2,6 fps.
+- Sombras falsas por soldado en lugar de reales: coste ≈ 0 (39,3 fps sin ellas contra 39,9 con ellas).
 - **Reserva:** hay que llegar a las iteraciones con humo, partículas e interfaz completa con al menos
   40 fps en Low; el humo y las partículas son relleno de píxeles, que es lo caro.
+
+### Segunda medición (con el soldado detallado, 2000 soldados en Low)
+
+| Variante | fps | Conclusión |
+|---|---|---|
+| base | 39,9 (p95 29,5 ms) | en el límite de la reserva |
+| 0 / 1000 / 2000 / 3000 soldados | 54,4 / 46,7 / 39,9 / 33,0 | **el coste es el número de soldados** (~3,5–5 ms por millar) |
+| cambio al modelo simple a 80 m / 30 m | 41 / 41 | el modelo cercano **no** es el problema |
+| sin leer la textura de alturas | 39,7 | la lectura de altura **no** cuesta |
+| sombras reales | 19,8 | −20, inviables en la Pi |
+| escala 1,0 / 0,5 | 34,1 / 49,3 | la resolución sigue siendo la gran palanca |
+
+Hipótesis para el coste por soldado: los modelos de caras planas no comparten vértices (el LOD1 tiene 114) y la
+GPU de la Pi ejecuta el shader de vértices dos veces por vértice, con un `pow` y un `sin` en cada uno.
+
+### Tercer nivel de detalle (impostor) — pendiente de medir en la Pi
+
+A partir de `lod2_switch` metros cada soldado es un impostor de 8 triángulos y 12 vértices (9,5 veces menos
+que el LOD1), con un shader que solo lee la altura. También se eliminó el `pow` del shader (los modelos guardan
+el color ya en lineal, como exige glTF) y la animación solo se calcula si la formación camina. Desactivado por
+defecto hasta que `tools/perf_matrix.sh` confirme la ganancia; se prueba con `--lod2=DISTANCIA`.
 
 ## Técnicas
 

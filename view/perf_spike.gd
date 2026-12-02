@@ -18,6 +18,7 @@ var _samples: Array[float] = []
 var _soldiers: int = 0
 var _shot_path: String = ""
 var _asset_key: String = "british_infantry"
+var _walking := true
 var _soldiers_override: int = -1
 
 
@@ -32,6 +33,8 @@ func _ready() -> void:
 	if args.has("far"): world.overrides["far"] = float(args["far"])
 	if args.has("fog"): world.overrides["fog"] = float(args["fog"])
 	if args.has("asset"): _asset_key = args["asset"]
+	if args.has("lod2"): world.crowd.lod2_switch = float(args["lod2"])
+	if args.has("walk"): _walking = args["walk"] == "1"
 	if args.has("lodsw"): world.crowd.lod_switch = float(args["lodsw"])
 	if args.has("flat"): world.crowd.use_height = args["flat"] != "1"
 	if args.has("blob"): world.overrides["blob"] = args["blob"] == "1"
@@ -90,7 +93,7 @@ func _formation_count() -> int:
 
 func _spawn() -> void:
 	for f in _formation_count():
-		var mmi := world.crowd.add_formation(SOLDIERS_PER_FORMATION, 2.2, 25, Color.WHITE, true, _asset_key)
+		var mmi := world.crowd.add_formation(SOLDIERS_PER_FORMATION, 2.2, 25, Color.WHITE, _walking, _asset_key)
 		_forms.append({
 			"node": mmi,
 			"start": Vector2(300 + 90 * (f % 10), -400 + 80 * (f % 10) + 40 * (f / 10)),

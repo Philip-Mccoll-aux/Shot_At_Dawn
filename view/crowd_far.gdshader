@@ -1,0 +1,25 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+
+// Impostor lejano de un soldado: dos planos cruzados (8 triángulos, 12 vértices) con degradado de
+// color vertical. Sin animación ni conversiones de color: el vértice solo lee la altura del suelo.
+// Se usa a partir de `lod2_switch` metros, donde un soldado ocupa pocos píxeles.
+
+uniform sampler2D height_tex : filter_linear, repeat_disable;
+uniform vec2 terrain_origin = vec2(0.0);
+uniform vec2 terrain_size = vec2(1000.0);
+uniform float gain = 1.7;
+
+varying vec3 v_color;
+
+void vertex() {
+	vec3 origin = MODEL_MATRIX[3].xyz;
+	vec2 uv = (origin.xz - terrain_origin) / terrain_size;
+	VERTEX.y += textureLod(height_tex, uv, 0.0).r - origin.y;
+	v_color = COLOR.rgb;
+}
+
+void fragment() {
+	ALBEDO = v_color * gain;
+	ROUGHNESS = 1.0;
+}
