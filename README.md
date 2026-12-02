@@ -16,7 +16,7 @@ Godot solo registra las clases nuevas (`class_name`) al importar el proyecto. Si
 juego falla con errores como `Identifier "X" not declared` y el mundo 3D no se construye. Usa:
 
 ```bash
-tools/update.sh ~/Godot_v4.3-stable_linux.arm64     # git pull + importar
+tools/update.sh                                     # git pull + importar (busca Godot solo)
 ```
 
 (`tools/perf_matrix.sh` ya importa por su cuenta.)
