@@ -50,10 +50,10 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var cam: RtsCamera = demo.world.camera
-	check(demo.comms.units.size() == 5 and cam != null, "la demo arma el mundo, los tres batallones y los dos regimientos alemanes")
-	check(not demo._unit_buttons.has(&"g1") and demo._unit_buttons.size() == 3, "solo se pueden elegir unidades propias")
+	check(demo.comms.units.size() == 17 and cam != null, "la demo arma el mundo, los doce batallones y los cinco regimientos alemanes")
+	check(not demo._unit_buttons.has(&"g1") and demo._unit_buttons.size() == 12, "solo se pueden elegir unidades propias")
 	check(demo.comms.is_visible(&"bn2") and demo.comms.is_visible(&"bn1"), "los dos puestos de observación ven los dos batallones de primera línea")
-	check(demo._bar_buttons.size() == 3, "la barra de arriba tiene un botón por batallón")
+	check(demo._bar_buttons.size() == 12, "la barra de arriba tiene un botón por batallón")
 
 	# Orden de operaciones y plan
 	check(demo._briefing.visible and demo._speed == 0, "la partida empieza en pausa con la orden de operaciones")
@@ -64,7 +64,7 @@ func _run() -> void:
 	for w: Button in demo._plan_widgets:
 		if w.has_meta("lift") and w.get_meta("lift") == [&"s1", 5700]:
 			lift_btn = w
-		if w.has_meta("assault") and w.get_meta("assault") == &"bn3":
+		if w.has_meta("assault") and w.get_meta("assault") == &"bn6":
 			bn3_btn = w
 	check(lift_btn != null and bn3_btn != null and not bn3_btn.button_pressed, "el plan ofrece horas de levantamiento por sector y quién sale con el silbato")
 	lift_btn.pressed.emit()
@@ -136,12 +136,12 @@ func _run() -> void:
 
 	# Objetos del campo de batalla: visibles salvo en el nivel de mapa, y la línea cortada se ve en los postes
 	check(demo.props.instance_count > 600, "la demo coloca trincheras, alambradas, cráteres, baterías y postes (%d objetos)" % demo.props.instance_count)
-	demo.comms.sim.run_until(maxi(demo.comms.sim.now, 1000))  # el corte de bn2 es a los 900 s
+	demo.comms.sim.run_until(maxi(demo.comms.sim.now, 1000))  # el corte de bn4 es a los 900 s
 	demo._clock = float(demo.comms.sim.now)
 	demo._redraw_wires()
-	var ln: Dictionary = demo.comms.lines[&"bn2"]
-	var seen: bool = not ln["intact"] and demo.comms.point_visible(demo.comms.hq_pos.lerp(demo.comms.units[&"bn2"]["home"], ln["break_fraction"]))
-	check(not ln["intact"] and (demo._fallen_pole.get(&"bn2", -1) >= 0) == seen,
+	var ln: Dictionary = demo.comms.lines[&"bn4"]
+	var seen: bool = not ln["intact"] and demo.comms.point_visible(demo.comms.hq_pos.lerp(demo.comms.units[&"bn4"]["home"], ln["break_fraction"]))
+	check(not ln["intact"] and (demo._fallen_pole.get(&"bn4", -1) >= 0) == seen,
 		"el poste de la rotura se ve caído solo si el corte está a la vista (corte visible: %s)" % str(seen))
 	check(demo._fallen_pole.get(&"bn1", -1) < 0, "la línea intacta mantiene todos sus postes en pie")
 
@@ -185,7 +185,7 @@ func _run() -> void:
 	check(demo._selected == &"bn2" and Vector2(cam.focus.x, cam.focus.z).distance_to(p2) < 5.0,
 		"tocar un batallón en la barra lo selecciona y lleva la cámara hasta él")
 	await process_frame
-	check(demo._view[&"bn2"]["tag"].visible and demo._view[&"bn2"]["tag"].text.contains("2nd Bn"), "sobre el batallón visible flota su estandarte con nombre y estado")
+	check(demo._view[&"bn2"]["tag"].visible and demo._view[&"bn2"]["tag"].text.contains("12th E.Yorks"), "sobre el batallón visible flota su estandarte con nombre y estado")
 	check(demo._bar_buttons[&"bn2"].text.contains(Strings.t("holding")), "la barra dice el estado de cada batallón (%s)" % demo._bar_buttons[&"bn2"].text.replace("\n", " "))
 	cam.set_level(3, 0.0)
 	await process_frame
@@ -212,9 +212,9 @@ func _run() -> void:
 
 	# Frentes y vista general (sin animación)
 	demo.go_front("s2", 0.0)
-	check(cam.focus.distance_to(Vector3(1850, cam.focus.y, -520)) < 1.0 and absf(cam.distance - 600.0) < 1.0, "«Sector 2» lleva la cámara a su frente")
+	check(cam.focus.distance_to(Vector3(1745, cam.focus.y, -1625)) < 1.0 and absf(cam.distance - 600.0) < 1.0, "«Sector 2» lleva la cámara a su frente")
 	demo.go_overview(0.0)
-	check(absf(cam.distance - 3300.0) < 1.0, "«Vista general» aleja la cámara hasta ver todo el mapa")
+	check(absf(cam.distance - 4300.0) < 1.0, "«Vista general» aleja la cámara hasta ver todo el mapa")
 
 	# Selección por toque en el mapa: se proyecta la posición de la unidad a pantalla y se toca ahí
 	demo.go_front("s1", 0.0)
@@ -263,8 +263,8 @@ func _run() -> void:
 	var rows := ReportTray.group(demo.comms.inbox)
 	var routine_rows := rows.filter(func(r: Dictionary) -> bool: return r["type"] == "routine")
 	var singles := rows.size() - routine_rows.size()
-	check(routine_rows.size() == 3 and rows.size() < demo.comms.inbox.size(),
-		"con el tiempo pasado los rutinarios de los tres batallones se agrupan en 3 filas (%d reportes -> %d filas, %d importantes)" % [demo.comms.inbox.size(), rows.size(), singles])
+	check(routine_rows.size() == 12 and rows.size() < demo.comms.inbox.size(),
+		"con el tiempo pasado los rutinarios de los doce batallones se agrupan en 12 filas (%d reportes -> %d filas, %d importantes)" % [demo.comms.inbox.size(), rows.size(), singles])
 	var texts_ok := true
 	for r: Dictionary in demo.comms.inbox:
 		if ReportTray.report_text(demo.comms, r).contains(String(r["kind"]) + "\n"):

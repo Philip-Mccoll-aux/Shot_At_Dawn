@@ -5,7 +5,7 @@ extends RefCounted
 ## por reportes. Con `scripted` se programan eventos del enemigo (un corte de línea y bajas).
 
 ## Rectángulo del mundo en metros (x, y de la sim = x, z del mundo 3D).
-const WORLD_RECT := Rect2(-500, -1000, 2750, 2000)
+const WORLD_RECT := Rect2(-500, -2900, 3000, 4000)
 const START_CLOCK := 6 * 3600  # la sim arranca a las 06:00
 
 
@@ -64,5 +64,63 @@ static func build_battle(seed_value: int = 1916) -> Battle:
 	var b := Battle.new(c)
 	b.add_sector(MapLayout.SECTORS[0], &"g1", 0.8)  # alambrada casi intacta, como en Beaumont-Hamel
 	b.add_sector(MapLayout.SECTORS[1], &"g2", 0.6)
+	b.start()
+	return b
+
+
+## La batalla de verdad: el frente del VIII Cuerpo (ver SommeMap). Doce batallones británicos (cinco atacan,
+## cinco apoyan y dos son reserva) contra cinco regimientos alemanes, con un puesto de observación por sector.
+static func build_somme(seed_value: int = 1916) -> Battle:
+	var sim := Simulation.new(seed_value)
+	var c := Comms.new(sim)
+	c.hq_pos = SommeMap.HQ
+	var by_sector := {}
+	for s: Dictionary in SommeMap.SECTORS:
+		by_sector[StringName(s["id"])] = s
+	for u: Dictionary in SommeMap.BRITISH:
+		var s: Dictionary = by_sector[StringName(u["sector"])]
+		var zm := (float(s["z0"]) + float(s["z1"])) * 0.5
+		var id := StringName(u["id"])
+		var home: Vector2
+		var obj := Vector2(float(s["german_x"]) - 10.0, zm)
+		match String(u["kind"]):
+			"assault":
+				home = Vector2(float(s["brit_x"]) - 25.0, zm)
+			"support":
+				home = Vector2(float(s["brit_x"]) - 380.0, zm + 60.0)
+				obj = Vector2(float(s["german_x"]) - 10.0, zm + 35.0)
+			_:
+				home = u["at"]
+		c.add_unit(id, String(u["name"]), home, 800, obj)
+		c.units[id]["sector"] = StringName(u["sector"])
+		c.units[id]["front"] = StringName(u["sector"]) if u["kind"] != "reserve" else &"hq"
+		c.units[id]["assault"] = u["kind"] == "assault"
+		c.units[id]["kind"] = StringName(u["kind"])
+		c.units[id]["div"] = String(s["div"])
+		c.add_line(id)
+	for g: Dictionary in SommeMap.GERMAN:
+		var s: Dictionary = by_sector[StringName(g["sector"])]
+		var zm := (float(s["z0"]) + float(s["z1"])) * 0.5
+		var gid := StringName(g["id"])
+		c.add_unit(gid, String(g["name"]), Vector2(float(s["german_x"]) + 2.0, zm - 5.0), int(g["strength"]), Vector2(float(s["german_x"]) + 2.0, zm - 5.0))
+		c.units[gid]["side"] = &"german"
+		c.units[gid]["mgs"] = int(s["mgs"])
+		c.units[gid]["sector"] = StringName(g["sector"])
+		c.units[gid]["front"] = StringName(g["sector"])
+	c.observers.clear()
+	for s: Dictionary in SommeMap.SECTORS:
+		c.observers.append({"pos": Vector2(float(s["brit_x"]) + 25.0, (float(s["z0"]) + float(s["z1"])) * 0.5 - 20.0), "radius": 650.0})
+	c.start()
+	sim.schedule(900, &"line_cut", {"unit": &"bn4"})  # 06:15: la artillería alemana corta una línea
+	sim.schedule(2100, &"line_cut", {"unit": &"bn2"})
+	var b := Battle.new(c)
+	for s: Dictionary in SommeMap.SECTORS:
+		var gid := &""
+		for g: Dictionary in SommeMap.GERMAN:
+			if g["sector"] == s["id"]:
+				gid = StringName(g["id"])
+		b.add_sector(s, gid, float(s["wire"]))
+		if bool(s["mine"]):
+			b.mine_sector_id = StringName(s["id"])
 	b.start()
 	return b

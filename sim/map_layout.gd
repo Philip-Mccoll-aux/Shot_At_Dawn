@@ -20,7 +20,15 @@ const SECTORS := [
 ]
 
 
-static func build(seed_value: int, comms: Comms, rect: Rect2) -> Dictionary:
+## Escenario por defecto (el mapa pequeño): lo que no se indique en `sc` sale de aquí.
+static func mini_scenario() -> Dictionary:
+	return {"sectors": SECTORS, "villages": VILLAGES, "roads": null, "hq_road_hedges_x": 760.0, "blast_x": 1300.0,
+		"copses": 0, "hedge_fields": 9}
+
+
+static func build(seed_value: int, comms: Comms, rect: Rect2, sc: Dictionary = {}) -> Dictionary:
+	if sc.is_empty():
+		sc = mini_scenario()
 	var rng := RandomNumberGenerator.new()  # local y con semilla: no usa el azar de la simulación
 	rng.seed = seed_value * 7919 + 13
 	var out := {
@@ -28,13 +36,16 @@ static func build(seed_value: int, comms: Comms, rect: Rect2) -> Dictionary:
 		"telegraph_pole": [], "field_gun": [], "howitzer": [], "machine_gun": [], "lorry": [], "crates": [],
 		"tree": [], "stump": [], "hedge": [], "ruin": [], "spoil": [], "road": [],
 	}
-	for sec: Dictionary in SECTORS:
+	var secs: Array = sc["sectors"]
+	for sec: Dictionary in secs:
 		_sector(out, sec, rng)
+	if secs.size() > 1:
+		_links(out, secs, rng)
 	_headquarters(out, comms.hq_pos, rng)
 	_poles(out, comms)
 	_trees(out, rect, rng)
-	_roads_and_villages(out, comms, rect, rng)
-	_woods(out, comms, rect, rng)
+	_roads_and_villages(out, comms, rect, rng, sc)
+	_woods(out, comms, rect, rng, sc)
 	return out
 
 
@@ -73,7 +84,7 @@ static func _sector(out: Dictionary, sec: Dictionary, rng: RandomNumberGenerator
 				e["yaw"] = e["yaw"] + rng.randf_range(-0.1, 0.1)
 				out["barbed_wire"].append(e)
 	# Cráteres en tierra de nadie, más densos hacia la alambrada alemana
-	var n_craters := 70
+	var n_craters := int(70.0 * (z1 - z0) / 500.0)
 	for k in n_craters:
 		var t := rng.randf()
 		var x := lerpf(bx + 40.0, gx + 10.0, pow(t, 0.8))
@@ -85,6 +96,33 @@ static func _sector(out: Dictionary, sec: Dictionary, rng: RandomNumberGenerator
 		out["sandbags"].append({"pos": Vector2(gx - 7.5, z), "yaw": -PI / 2.0, "scale": 1.0})
 	out["machine_gun"].append({"pos": Vector2(bx + 2.0, lerpf(z0, z1, 0.5)), "yaw": FACE_EAST, "scale": 1.0})
 	out["sandbags"].append({"pos": Vector2(bx + 7.5, lerpf(z0, z1, 0.5)), "yaw": -PI / 2.0, "scale": 1.0})
+
+
+## Entre sectores contiguos el frente da un escalón: las trincheras se unen en diagonal, y detrás de cada
+## línea corre una segunda trinchera (apoyo británico, segunda línea alemana).
+static func _links(out: Dictionary, secs: Array, rng: RandomNumberGenerator) -> void:
+	for i in secs.size() - 1:
+		var a: Dictionary = secs[i]
+		var b: Dictionary = secs[i + 1]
+		var za := float(a["z1"])
+		for side in ["brit_x", "german_x"]:
+			var p0 := Vector2(float(a[side]), za - 4.0)
+			var p1 := Vector2(float(b[side]), za + 4.0)
+			var pts := _zigzag(p0, p1, 5.0, 30.0)
+			_along(out["trench"], pts, TRENCH_STEP)
+	for sec: Dictionary in secs:
+		var z0: float = sec["z0"]
+		var z1: float = sec["z1"]
+		for pair in [[float(sec["brit_x"]) - 190.0, 1], [float(sec["german_x"]) + 190.0, 1]]:
+			var x: float = pair[0]
+			var pts := _zigzag(Vector2(x, z0 + 40.0), Vector2(x, z1 - 40.0), 6.0, 34.0)
+			_along(out["trench"], pts, TRENCH_STEP * 1.5)
+		# Trincheras de comunicación hasta la línea de fuego
+		for k in 3:
+			var z := lerpf(z0, z1, (k + 0.5) / 3.0)
+			var bx := float(sec["brit_x"])
+			var pts := _zigzag(Vector2(bx - 190.0, z), Vector2(bx, z), 4.0, 26.0)
+			_along(out["trench"], pts, TRENCH_STEP * 1.5)
 
 
 static func _headquarters(out: Dictionary, hq: Vector2, rng: RandomNumberGenerator) -> void:
@@ -118,7 +156,7 @@ static func _poles(out: Dictionary, comms: Comms) -> void:
 
 
 static func _trees(out: Dictionary, rect: Rect2, rng: RandomNumberGenerator) -> void:
-	for k in 34:
+	for k in int(34.0 * rect.get_area() / 5500000.0):
 		var p := Vector2(rng.randf_range(rect.position.x + 50.0, rect.end.x - 50.0), rng.randf_range(rect.position.y + 50.0, rect.end.y - 50.0))
 		if p.length() < 40.0:
 			p += Vector2(60.0, 60.0)  # no encima del puesto de mando
@@ -127,8 +165,8 @@ static func _trees(out: Dictionary, rect: Rect2, rng: RandomNumberGenerator) -> 
 
 ## Zona de combate: trincheras y tierra de nadie de cada sector, con margen. Ahí no hay árboles vivos,
 ## ni setos, ni casas en pie.
-static func in_battle_zone(p: Vector2, margin: float = 0.0) -> bool:
-	for sec: Dictionary in SECTORS:
+static func in_battle_zone(p: Vector2, margin: float = 0.0, secs: Array = SECTORS) -> bool:
+	for sec: Dictionary in secs:
 		if p.x > float(sec["brit_x"]) - 40.0 - margin and p.x < float(sec["german_x"]) + 40.0 + margin \
 				and p.y > float(sec["z0"]) - 30.0 - margin and p.y < float(sec["z1"]) + 30.0 + margin:
 			return true
@@ -144,9 +182,10 @@ const VILLAGES := [
 ]
 
 
-static func _roads_and_villages(out: Dictionary, comms: Comms, rect: Rect2, rng: RandomNumberGenerator) -> void:
+static func _roads_and_villages(out: Dictionary, comms: Comms, rect: Rect2, rng: RandomNumberGenerator, sc: Dictionary) -> void:
 	var inner := rect.grow(-30.0)
-	var roads: Array = [
+	var secs: Array = sc["sectors"]
+	var roads: Array = sc["roads"] if sc["roads"] != null else [
 		[Vector2(-480.0, 520.0), Vector2(-120.0, 430.0), Vector2(170.0, 330.0), Vector2(520.0, 250.0), Vector2(840.0, 215.0)],
 		[comms.hq_pos + Vector2(20.0, -10.0), Vector2(260.0, -160.0), Vector2(620.0, -380.0), Vector2(1700.0, -560.0)],
 		[Vector2(1520.0, -300.0), Vector2(1520.0, 260.0), Vector2(1560.0, 700.0), Vector2(1620.0, 980.0)],
@@ -160,27 +199,28 @@ static func _roads_and_villages(out: Dictionary, comms: Comms, rect: Rect2, rng:
 		_along(pieces, pts, 6.0)
 		for e: Dictionary in pieces:
 			var p: Vector2 = e["pos"]
-			if in_battle_zone(p, -20.0):
+			if in_battle_zone(p, -20.0, secs):
 				continue  # el camino se pierde en la tierra de nadie
 			out["road"].append(e)
 			# Setos a los dos lados, solo en la retaguardia británica (los de las líneas alemanas ya no existen)
-			if p.x < 760.0 and rng.randf() < 0.18:
+			if p.x < float(sc["hq_road_hedges_x"]) and rng.randf() < 0.18:
 				var along := Vector2.from_angle(-float(e["yaw"]))
 				for side in [-5.5, 5.5]:
 					var hp: Vector2 = p + along.orthogonal() * side
 					if rng.randf() < 0.8 and inner.has_point(hp):
 						out["hedge"].append({"pos": hp, "yaw": e["yaw"], "scale": rng.randf_range(0.85, 1.2)})
 	# Setos de lindes de campos en la retaguardia británica
-	for k in 9:
-		var a := Vector2(rng.randf_range(-450.0, 650.0), rng.randf_range(-950.0, 950.0))
+	var field_zone := Rect2(-450.0, rect.position.y + 50.0, 1100.0, rect.size.y - 100.0)
+	for k in int(sc["hedge_fields"]):
+		var a := Vector2(rng.randf_range(field_zone.position.x, field_zone.end.x), rng.randf_range(field_zone.position.y, field_zone.end.y))
 		var d := Vector2.from_angle(rng.randf_range(0.0, PI)) if k % 2 == 0 else Vector2(0, 1).rotated(rng.randf_range(-0.3, 0.3))
 		var n := rng.randi_range(8, 22)
 		for j in n:
 			var hp := a + d * 8.2 * j
-			if rng.randf() < 0.85 and inner.has_point(hp) and not in_battle_zone(hp, 40.0) and hp.distance_to(comms.hq_pos) > 60.0:
+			if rng.randf() < 0.85 and inner.has_point(hp) and not in_battle_zone(hp, 40.0, secs) and hp.distance_to(comms.hq_pos) > 60.0:
 				out["hedge"].append({"pos": hp, "yaw": yaw_along(d), "scale": rng.randf_range(0.85, 1.2)})
 	# Pueblos: casas a los dos lados de la calle principal
-	for v: Dictionary in VILLAGES:
+	for v: Dictionary in sc["villages"]:
 		var c: Vector2 = v["center"]
 		var d: Vector2 = (v["dir"] as Vector2).normalized()
 		var n: int = v["houses"]
@@ -213,17 +253,25 @@ const COPSES := [
 ]
 
 
-static func _woods(out: Dictionary, comms: Comms, rect: Rect2, rng: RandomNumberGenerator) -> void:
+static func _woods(out: Dictionary, comms: Comms, rect: Rect2, rng: RandomNumberGenerator, sc: Dictionary) -> void:
 	var inner := rect.grow(-30.0)
-	for c: Array in COPSES:
+	var secs: Array = sc["sectors"]
+	var copses: Array = COPSES.duplicate() if int(sc["copses"]) == 0 else []
+	for k in int(sc["copses"]):  # el mapa grande: más bosquecillos, al azar (semilla fija)
+		copses.append([Vector2(rng.randf_range(inner.position.x, inner.end.x), rng.randf_range(inner.position.y, inner.end.y)),
+			rng.randf_range(55.0, 110.0), rng.randi_range(16, 40)])
+	for c: Array in copses:
 		var center: Vector2 = c[0]
 		var radius: float = c[1]
 		for k in int(c[2]) * 2:
 			var p := center + Vector2.from_angle(rng.randf_range(0.0, TAU)) * radius * sqrt(rng.randf())
-			if not inner.has_point(p) or in_battle_zone(p, 10.0) or p.distance_to(comms.hq_pos) < 50.0:
+			if not inner.has_point(p) or in_battle_zone(p, 10.0, secs) or p.distance_to(comms.hq_pos) < 50.0:
 				continue
 			var e := {"pos": p, "yaw": rng.randf_range(0.0, TAU), "scale": rng.randf_range(0.75, 1.3)}
-			if in_battle_zone(p, 260.0) or p.x > 1300.0:
+			var blast: float = float(sc["blast_x"])
+			if blast < 0.0:
+				blast = SommeMap.front_x(p.y, secs) + 60.0  # delante de la línea británica: bajo el bombardeo
+			if in_battle_zone(p, 260.0, secs) or p.x > blast:
 				# Cerca del frente o detrás de las líneas alemanas (bajo el bombardeo de una semana)
 				out["stump" if rng.randf() < 0.55 else "dead_tree"].append(e)
 			else:

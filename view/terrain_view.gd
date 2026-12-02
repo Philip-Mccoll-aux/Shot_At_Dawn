@@ -10,6 +10,8 @@ const LOD1_SEGMENTS := 12  # por lado de chunk (con 8 la malla lejana enterraba 
 const SKIRT := 6.0
 
 var lod0_range: float = 700.0
+## x de la trinchera británica en cada z (para saber dónde acaba la retaguardia de campos); vacío = 930.
+var front_fn: Callable = Callable()
 var chunk_count: int = 0
 var triangles_lod0: int = 0
 var triangles_lod1: int = 0
@@ -312,7 +314,8 @@ func _color_at(x: float, z: float, y: float, concavity: float, up: float) -> Col
 	c = c.lerp(grass, clampf(v - 0.45, 0.0, 0.55) * (1.0 - steep))
 	# Retaguardia británica: campos de labor en verano (trigo, pasto, barbecho) en parcelas, lejos de
 	# lo peor del bombardeo. Se apagan hacia el frente.
-	var rear := clampf((800.0 - x) / 260.0, 0.0, 1.0)
+	var rear_edge := (float(front_fn.call(z)) - 130.0) if front_fn.is_valid() else 800.0
+	var rear := clampf((rear_edge - x) / 260.0, 0.0, 1.0)
 	if rear > 0.0:
 		var fx := x * 0.94 + z * 0.34
 		var fz := -x * 0.34 + z * 0.94

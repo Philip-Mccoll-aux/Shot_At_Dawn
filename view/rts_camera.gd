@@ -20,7 +20,7 @@ const WHEEL_COOLDOWN_MS := 160
 
 ## Niveles de zoom: del más lejano al más cercano.
 var zoom_levels: Array[Dictionary] = [
-	{"distance": 3300.0, "pitch": 62.0},  # 0: mapa de varios frentes
+	{"distance": 4300.0, "pitch": 62.0},  # 0: mapa de todo el frente
 	{"distance": 600.0, "pitch": 45.0},   # 1: batalla
 	{"distance": 140.0, "pitch": 34.0},   # 2: escaramuza (cerca, sin que se note el low-poly)
 	{"distance": 45.0, "pitch": 22.0},    # 3: a ras de suelo, entre los hombres
@@ -32,7 +32,7 @@ var focus := Vector3(0, 60, 0)
 var yaw: float = 0.0
 var pitch: float = deg_to_rad(45.0)
 var distance: float = 600.0
-var bounds := Rect2(-500, -1000, 2750, 2000)
+var bounds: Rect2 = DemoScenario.WORLD_RECT
 var height_fn: Callable = func(_x: float, _z: float) -> float: return 0.0
 ## Horizonte mínimo; con zoom lejano crece solo.
 var base_far: float = 800.0

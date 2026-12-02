@@ -1,10 +1,10 @@
 {
   "overview": {
     "center": [
-      875,
-      0
+      1250,
+      -900
     ],
-    "distance": 3300,
+    "distance": 4300,
     "pitch": 62
   },
   "fronts": [
@@ -15,8 +15,8 @@
         "en": "Command post"
       },
       "center": [
-        150,
-        0
+        640,
+        -900
       ],
       "distance": 600,
       "pitch": 45
@@ -24,12 +24,12 @@
     {
       "id": "s1",
       "name": {
-        "es": "Sector 1",
-        "en": "Sector 1"
+        "es": "1 · Serre",
+        "en": "1 · Serre"
       },
       "center": [
-        850,
-        150
+        1885,
+        -2300
       ],
       "distance": 600,
       "pitch": 45
@@ -37,12 +37,51 @@
     {
       "id": "s2",
       "name": {
-        "es": "Sector 2",
-        "en": "Sector 2"
+        "es": "2 · Pendant Copse",
+        "en": "2 · Pendant Copse"
       },
       "center": [
-        1850,
-        -520
+        1745,
+        -1625
+      ],
+      "distance": 600,
+      "pitch": 45
+    },
+    {
+      "id": "s3",
+      "name": {
+        "es": "3 · Cresta Redan",
+        "en": "3 · Redan Ridge"
+      },
+      "center": [
+        1585,
+        -975
+      ],
+      "distance": 600,
+      "pitch": 45
+    },
+    {
+      "id": "s4",
+      "name": {
+        "es": "4 · Y Ravine",
+        "en": "4 · Y Ravine"
+      },
+      "center": [
+        1355,
+        -325
+      ],
+      "distance": 600,
+      "pitch": 45
+    },
+    {
+      "id": "s5",
+      "name": {
+        "es": "5 · Cresta Hawthorn",
+        "en": "5 · Hawthorn Ridge"
+      },
+      "center": [
+        1155,
+        325
       ],
       "distance": 600,
       "pitch": 45

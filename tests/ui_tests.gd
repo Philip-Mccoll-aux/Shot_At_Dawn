@@ -142,7 +142,7 @@ func test_fronts() -> void:
 	check(ok, "frentes con nombre en dos idiomas y dentro del mapa (%d)" % fronts.size())
 	var o := Fronts.overview()
 	check(o["distance"] > 1400.0, "la vista general está por encima del umbral estratégico")
-	check(Fronts.nearest(Vector2(1800, -500))["id"] == "s2" and Fronts.nearest(Vector2(0, 20))["id"] == "hq",
+	check(Fronts.nearest(Vector2(1700, -1650))["id"] == "s2" and Fronts.nearest(Vector2(0, 20))["id"] == "hq",
 		"el frente más cercano a un punto se elige bien")
 
 
@@ -245,7 +245,7 @@ func test_camera(tree: SceneTree) -> void:
 	check(longs.size() == 1, "mover el dedo cancela la pulsación larga")
 	# --- niveles de zoom
 	cam.set_level(0, 0.0)
-	check(cam.level == 0 and absf(cam.distance - 3300.0) < 0.01 and absf(rad_to_deg(cam.pitch) - 62.0) < 0.01, "nivel 0 (mapa): 3300 m, 62°")
+	check(cam.level == 0 and absf(cam.distance - 4300.0) < 0.01 and absf(rad_to_deg(cam.pitch) - 62.0) < 0.01, "nivel 0 (mapa): 4300 m, 62°")
 	cam.step_level(1, 0.0)
 	check(cam.level == 1 and absf(cam.distance - 600.0) < 0.01, "acercar: pasa al nivel de batalla (600 m)")
 	cam.step_level(1, 0.0)
@@ -287,8 +287,8 @@ func test_camera(tree: SceneTree) -> void:
 		"el vuelo respeta distancia máxima, inclinación mínima y los bordes del mapa")
 	cam.focus_on(Vector2(800, 0), 140.0)
 	var far_close := cam.camera.far
-	cam.focus_on(Vector2(800, 0), 3300.0)
-	check(cam.camera.far > far_close and cam.camera.far >= 3300.0 * 1.7, "el horizonte crece con el zoom lejano")
+	cam.focus_on(Vector2(800, 0), 4300.0)
+	check(cam.camera.far > far_close and cam.camera.far >= 4300.0 * 1.7, "el horizonte crece con el zoom lejano")
 	# --- joystick
 	cam.set_level(1, 0.0)
 	cam.focus_on(Vector2(800, 0), 600.0)

@@ -85,6 +85,7 @@ var sim: Simulation
 var sectors: Dictionary = {}
 var plan: Dictionary = {"lift": {}, "assault": {}, "lie_out": {}, "mine": MINE_CHOICES[0], "smoke": {}, "rushes": {}, "wire_fire": {}}
 var reserve_left: int = RESERVE_COMPANIES
+var mine_sector_id: StringName = &""  # sector con mina (vacío = el primero)
 var mine_done := false
 var mine_pos := Vector2.ZERO
 var _quiet_since: int = -1
@@ -437,6 +438,8 @@ func _order_bombers(id: StringName) -> bool:
 
 
 func mine_sector() -> StringName:
+	if mine_sector_id != &"" and sectors.has(mine_sector_id):
+		return mine_sector_id
 	return sectors.keys()[0] if not sectors.is_empty() else &""
 
 

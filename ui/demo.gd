@@ -25,7 +25,7 @@ var drawer := SideDrawer.new()
 
 var _clock: float = 0.0
 var _speed: int = 1
-var _selected: StringName = &"bn1"
+var _selected: StringName = &"bn5"
 var _channel: StringName = &"wire"
 var _view: Dictionary = {}  # unit_id -> {form, marker, flag_mat, label}
 var _front_labels: Dictionary = {}  # front id -> Label3D
@@ -61,6 +61,7 @@ var _end_shown := false
 var _was_started := false
 var _speed_buttons: Array[Button] = []
 var _bar_buttons: Dictionary = {}
+var _bar_scroll: ScrollContainer
 var _mine_shown := false
 var _shake: float = 0.0  # temblor de cámara (segundos que quedan)  # id -> botón de la barra de batallones (arriba)
 var _inbox_seen: int = 0  # informes ya avisados
@@ -88,16 +89,17 @@ var _perf_samples: Array[float] = []
 
 
 func _ready() -> void:
-	battle = DemoScenario.build_battle(1916)
+	battle = DemoScenario.build_somme(1916)
 	comms = battle.comms
 	world.tier = WorldView.auto_tier()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--tier="):
 			world.tier = int(arg.substr(7))
+	world.terrain.front_fn = func(z: float) -> float: return SommeMap.front_x(z)
 	add_child(world)
 	world.build(1916)
 	_build_world_objects()
-	var layout := MapLayout.build(1916, comms, world.rect)
+	var layout := MapLayout.build(1916, comms, world.rect, SommeMap.layout())
 	props.build(layout, world.height, world.height_tex, world.rect)
 	add_child(props)
 	bodies.setup(world.height, world.height_tex, world.rect)
@@ -118,7 +120,7 @@ func _ready() -> void:
 	world.camera.tapped.connect(handle_tap)
 	world.camera.long_pressed.connect(_on_long_press)
 	world.camera.level_changed.connect(func(_l: int) -> void: _refresh_level())
-	go_front("s1", 0.0)
+	go_front("s5", 0.0)
 	_speed = 0  # la partida empieza en pausa, con la orden de operaciones
 	_refresh_all()
 	_parse_test_args()
@@ -313,6 +315,8 @@ func _refresh_unit_bar() -> void:
 		b.add_theme_color_override("font_pressed_color", col)
 		b.add_theme_color_override("font_hover_color", col)
 		b.set_pressed_no_signal(id == _selected)
+		if id == _selected and _bar_scroll != null:
+			_bar_scroll.ensure_control_visible.call_deferred(b)
 
 
 ## Dónde se dibuja la unidad: su posición real si está a la vista; si no, la última conocida.
@@ -881,7 +885,7 @@ func _update_map_labels() -> void:
 			continue
 		var lines: PackedStringArray = [Fronts.front_name(Fronts.get_front(fid))]
 		for id in comms.units:
-			if comms.units[id].get("front", &"") == fid:
+			if world.camera.level > 0 and comms.units[id].get("front", &"") == fid:
 				lines.append("%s — %s" % [comms.units[id]["name"], Strings.t("strat_contact") % Strings.duration(comms.last_contact(id))])
 		l.text = "\n".join(lines)
 
@@ -957,7 +961,11 @@ func _build_ui() -> void:
 		b.add_theme_font_size_override("font_size", 17)
 		_bar_buttons[uid] = b
 		bar.add_child(b)
-	var bar_panel := _panel(bar)
+	_bar_scroll = ScrollContainer.new()
+	_bar_scroll.custom_minimum_size = Vector2(612, 78)
+	_bar_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_bar_scroll.add_child(bar)
+	var bar_panel := _panel(_bar_scroll)
 	bar_panel.position = Vector2(492, 10)
 	_root.add_child(bar_panel)
 
