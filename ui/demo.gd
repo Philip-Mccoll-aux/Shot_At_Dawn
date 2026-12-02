@@ -15,6 +15,7 @@ var tray := ReportTray.new()
 var props := PropsView.new()
 var bodies := BodiesView.new()
 var dying := DyingView.new()
+var crows := CrowsView.new()
 var fx := FxView.new()
 var fire := BattleFire.new()
 var audio := BattleAudio.new()
@@ -83,7 +84,6 @@ var _no_fx := false  # solo para medir
 var death_rate: float = 30.0
 var _shown_alive: Dictionary = {}  # id -> soldados dibujados (fraccionario: caen de a poco)
 var _ragged: Dictionary = {}  # id -> 0..1, cuánto se desordenó la ola al avanzar
-var _dust_t: float = 0.0
 var _smoke_t: float = 0.0
 var _crouch_cur: Dictionary = {}  # id -> agachado suavizado
 var _move_dir: Dictionary = {}  # id -> última dirección de avance
@@ -120,6 +120,10 @@ func _ready() -> void:
 	dying.setup(world.height)
 	dying.on_settled = func(side: StringName, p: Vector2, yaw: float) -> void: bodies.add_body(side, p, yaw)
 	add_child(dying)
+	crows.battle = battle
+	crows.height = world.height
+	crows.camera = world.camera
+	add_child(crows)
 	messengers.comms = comms
 	messengers.bodies = bodies
 	messengers.visible_filter = func(p: Vector2) -> bool: return comms.point_visible(p)
@@ -802,28 +806,11 @@ func _perf_step(delta: float) -> void:
 	get_tree().quit()
 
 
-## Vida de fondo, barata: polvo que levantan los batallones al avanzar y columnas de humo de los pueblos
-## en ruinas del lado alemán. Solo cerca de la cámara y con la capacidad de humo disponible.
+## Vida de fondo, barata: columnas de humo de los pueblos en ruinas del lado alemán (nada de polvo: era barro). Solo cerca de la cámara y con la capacidad de humo disponible.
 func _ambient(delta: float) -> void:
 	if world.camera.level == 0 or fx.active_count() > fx.capacity() * 0.7:
 		return
 	var focus := Vector2(world.camera.focus.x, world.camera.focus.z)
-	_dust_t -= delta
-	if _dust_t <= 0.0:
-		_dust_t = 0.35
-		for id in comms.units:
-			var u: Dictionary = comms.units[id]
-			if u["status"] != &"advancing" and u["status"] != &"retreating":
-				continue
-			if not comms.is_visible(id):
-				continue
-			var p := comms.position_of(id, _clock)
-			if p.distance_to(focus) > 650.0:
-				continue
-			var dir: Vector2 = _move_dir.get(id, Vector2.RIGHT)
-			for k in 6:  # unas pocas nubecillas repartidas por la línea, detrás de las olas
-				var q := p + dir.orthogonal() * _body_rng.randf_range(-70.0, 70.0) - dir * _body_rng.randf_range(0.0, 70.0)
-				fx.puff(FxView.Kind.DIRT, _ground(q, 0.4), _body_rng.randf_range(6.0, 11.0), _body_rng.randf_range(2.5, 4.0), 0.0, 2.5, dir * 3.0)
 	_smoke_t -= delta
 	if _smoke_t <= 0.0:
 		_smoke_t = 1.6
@@ -863,6 +850,8 @@ func _sync_world(delta: float) -> void:
 				var fell_at := at + off
 				if world.camera.level > 0 and comms.point_visible(fell_at) and fell_at.distance_to(Vector2(world.camera.focus.x, world.camera.focus.z)) < 700.0:
 					dying.spawn(side, fell_at, Vector2.LEFT if side == &"british" else Vector2.RIGHT)  # agonizan, y luego quedan
+					if _body_rng.randf() < 0.45:
+						audio.cry(_ground(fell_at, 1.0))
 				else:
 					bodies.add_body(side, fell_at, _body_rng.randf_range(0.0, TAU))
 		_shown_alive[id] = now_shown

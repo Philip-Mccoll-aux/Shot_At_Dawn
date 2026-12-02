@@ -142,3 +142,14 @@ func step(delta: float) -> void:
 				if _near_camera(p):
 					fx.mg_flash(_ground(p, 1.3))
 					mg_flashes += 1
+					# Trazadora: un punto de luz que cruza tierra de nadie hacia los que avanzan
+					if _rng.randf() < 0.4:
+						for id in battle.comms.units:
+							var bu: Dictionary = battle.comms.units[id]
+							if battle.comms.is_friendly(id) and bu["status"] == &"advancing" and bu.get("sector", &"") == sid:
+								var tp: Vector2 = battle.comms.position_of(id, battle.sim.now) + Vector2(_rng.randf_range(-15.0, 15.0), _rng.randf_range(-50.0, 50.0))
+								var dv := tp - p
+								if dv.length() < 700.0:
+									var dd := dv.normalized() * minf(dv.length(), 180.0)
+									fx.puff(FxView.Kind.FLASH, _ground(p, 1.3), 1.4, 0.35, 0.0, 0.0, dd)
+								break

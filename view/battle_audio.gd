@@ -33,6 +33,7 @@ func _init() -> void:
 	streams["whistle"] = _make_whistle()
 	streams["wind"] = _make_wind()
 	streams["rifle"] = _make_rifle()
+	streams["cry"] = _make_cry()
 	for k in POOL:
 		var p := AudioStreamPlayer3D.new()
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
@@ -95,6 +96,11 @@ func gun(pos: Vector3, heavy: bool) -> void:
 	play_at("gun", pos, 5.0 if heavy else 2.0, 0.1)
 	if heavy:
 		_pool[(_next + _pool.size() - 1) % _pool.size()].pitch_scale *= 0.75
+
+
+## Un herido que grita (agudo, quebrado y con aire).
+func cry(pos: Vector3) -> void:
+	play_at("cry", pos, -3.0, 0.25)
 
 
 func rifle(pos: Vector3) -> void:
@@ -248,6 +254,26 @@ func _make_mg() -> AudioStreamWAV:
 		lp += 0.35 * (noise - lp)
 		s[i] = (lp * exp(-dt * 45.0) + noise * exp(-dt * 400.0) * 0.5) * amp * (1.0 if k < 9 else 0.0)
 	return _to_wav(_normalize(s, 0.85), RATE_HIGH)
+
+
+func _make_cry() -> AudioStreamWAV:
+	var n := int(RATE_HIGH * 1.6)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE_HIGH
+		var f := (230.0 - 70.0 * t / 1.6 + 9.0 * sin(TAU * 5.5 * t)) * (1.0 + 0.04 * sin(TAU * 13.0 * t))
+		phase += TAU * f / RATE_HIGH
+		var env := minf(t / 0.08, 1.0) * clampf((1.6 - t) / 0.5, 0.0, 1.0)
+		# voz: armónicos con la energía en las vocales abiertas (800 y 1200 Hz), más aire
+		var v := 0.0
+		for h in range(1, 12):
+			var fh := f * h
+			var formant := exp(-pow((fh - 800.0) / 350.0, 2.0)) + 0.6 * exp(-pow((fh - 1250.0) / 400.0, 2.0))
+			v += sin(phase * h) * formant / h
+		s[i] = (v * 0.9 + _rng.randf_range(-1.0, 1.0) * 0.12) * env
+	return _to_wav(_normalize(s, 0.5), RATE_HIGH)
 
 
 func _make_whistle() -> AudioStreamWAV:
