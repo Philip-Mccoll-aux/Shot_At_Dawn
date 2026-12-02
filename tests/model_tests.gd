@@ -4,6 +4,7 @@ extends RefCounted
 ## pies en el suelo y orientación consistente de las caras.
 
 var failed := 0
+var completed := false
 
 
 func check(cond: bool, name: String) -> void:
@@ -18,6 +19,7 @@ func run() -> int:
 	for key in ["british_infantry", "german_infantry"]:
 		_check_asset(key)
 	_check_distinct()
+	completed = true
 	return failed
 
 

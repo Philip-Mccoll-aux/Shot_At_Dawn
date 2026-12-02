@@ -24,6 +24,7 @@ var tier: int = 1
 var overrides: Dictionary = {}
 
 var _env := Environment.new()
+var _fog_base: float = 0.0009
 var _light := DirectionalLight3D.new()
 
 
@@ -55,6 +56,7 @@ func build(seed_value: int = 1916) -> void:
 	camera.bounds = rect
 	camera.height_fn = height.height_at
 	add_child(camera)
+	camera.moved.connect(_update_fog)
 	camera.focus_on(Vector2(600, 0), 450.0)
 	set_quality(tier)
 
@@ -80,13 +82,22 @@ func set_quality(t: int) -> void:
 	var q: Dictionary = (TIERS[tier] as Dictionary).duplicate()
 	q.merge(overrides, true)
 	terrain.set_lod0_range(q["lod0"])
-	camera.camera.far = q["far"]
-	_env.fog_density = q["fog"]
+	camera.base_far = q["far"]
+	camera._apply()
+	_fog_base = q["fog"]
+	_update_fog()
 	_light.shadow_enabled = q["shadows"]
 	crowd.set_blob_shadows(q.get("blob", true))
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = q["scale"]
 	quality_changed.emit(tier)
+
+
+## La niebla da atmósfera a ras de suelo, pero con zoom estratégico taparía todo el mapa: se reduce
+## con la distancia de la cámara.
+func _update_fog() -> void:
+	var f := clampf(500.0 / maxf(camera.distance, 1.0), 0.04, 1.0)
+	_env.fog_density = _fog_base * f * f
 
 
 func ground_y(x: float, z: float) -> float:

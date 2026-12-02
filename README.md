@@ -24,13 +24,19 @@ tools/update.sh ~/Godot_v4.3-stable_linux.arm64     # git pull + importar
 ## Ejecutar
 
 ```bash
-godot --path .                  # demo de la Iteración 1
+godot --path .                  # demo (Iteración 2: interfaz táctil)
 ```
 
-Controles: un dedo (o ratón) arrastra, dos dedos pellizcan/giran, rueda del ratón = zoom,
+Detalles de la interfaz en [docs/ITERACION_2.md](docs/ITERACION_2.md). Controles: un dedo (o ratón) arrastra, dos dedos pellizcan/giran, rueda del ratón = zoom,
 WASD/QE como atajos de desarrollo. Detalles y medición de rendimiento en [docs/ITERACION_1.md](docs/ITERACION_1.md).
 
-## Pruebas del núcleo (sin interfaz)
+## Pruebas (núcleo, interfaz y prueba de humo de la demo, sin pantalla)
+
+```bash
+tests/run_all.sh ~/Godot_v4.3-stable_linux.arm64
+```
+
+## Solo las pruebas del núcleo
 
 ```bash
 godot --headless --path . --script res://tests/run_tests.gd

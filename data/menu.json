@@ -1,0 +1,26 @@
+{
+  "categories": [
+    {"id": "comm", "label": {"es": "Comunicación", "en": "Communication"}, "items": [
+      {"id": "patrol", "label": {"es": "Patrulla de línea", "en": "Line patrol"}, "action": {"command": "patrol_line"}, "enabled": true},
+      {"id": "pigeon", "label": {"es": "Enviar paloma", "en": "Send pigeon"}, "enabled": false, "soon": {"es": "Iteración 3", "en": "Iteration 3"}},
+      {"id": "flare", "label": {"es": "Bengala", "en": "Flare"}, "enabled": false, "soon": {"es": "Iteración 3", "en": "Iteration 3"}}
+    ]},
+    {"id": "art", "label": {"es": "Artillería", "en": "Artillery"}, "items": [
+      {"id": "barrage", "label": {"es": "Barrera rodante", "en": "Creeping barrage"}, "enabled": false, "soon": {"es": "Iteración 4", "en": "Iteration 4"}},
+      {"id": "prep", "label": {"es": "Preparación", "en": "Preparation"}, "enabled": false, "soon": {"es": "Iteración 4", "en": "Iteration 4"}},
+      {"id": "counter", "label": {"es": "Contrabatería", "en": "Counter-battery"}, "enabled": false, "soon": {"es": "Iteración 4", "en": "Iteration 4"}}
+    ]},
+    {"id": "inf", "label": {"es": "Infantería", "en": "Infantry"}, "items": [
+      {"id": "advance", "label": {"es": "Avanzar", "en": "Advance"}, "action": {"command": "order", "kind": "advance"}, "enabled": true},
+      {"id": "hold", "label": {"es": "Mantener", "en": "Hold"}, "action": {"command": "order", "kind": "hold"}, "enabled": true},
+      {"id": "retreat", "label": {"es": "Retirar", "en": "Withdraw"}, "action": {"command": "order", "kind": "retreat"}, "enabled": true}
+    ]},
+    {"id": "log", "label": {"es": "Logística", "en": "Logistics"}, "items": [
+      {"id": "ammo", "label": {"es": "Munición", "en": "Ammunition"}, "enabled": false, "soon": {"es": "Iteración 6", "en": "Iteration 6"}},
+      {"id": "relief", "label": {"es": "Relevo de tropas", "en": "Troop relief"}, "enabled": false, "soon": {"es": "Iteración 6", "en": "Iteration 6"}}
+    ]},
+    {"id": "disc", "label": {"es": "Disciplina", "en": "Discipline"}, "items": [
+      {"id": "court", "label": {"es": "Consejo de guerra", "en": "Court martial"}, "enabled": false, "soon": {"es": "Iteración 5", "en": "Iteration 5"}}
+    ]}
+  ]
+}

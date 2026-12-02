@@ -3,6 +3,7 @@ extends RefCounted
 ## Selección automática de calidad según la GPU y coherencia de los niveles.
 
 var failed := 0
+var completed := false
 
 
 func check(cond: bool, name: String) -> void:
@@ -27,4 +28,5 @@ func run() -> int:
 			ok = false
 	check(ok, "los niveles suben de calidad de forma monótona")
 	check(not WorldView.TIERS[0]["shadows"], "Low no usa sombras reales (cuestan ~28 fps en la Pi)")
+	completed = true
 	return failed

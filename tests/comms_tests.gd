@@ -3,6 +3,7 @@ extends RefCounted
 ## Pruebas de las comunicaciones. Devuelve el número de fallos desde run().
 
 var failed := 0
+var completed := false
 
 
 func check(cond: bool, name: String) -> void:
@@ -23,6 +24,7 @@ func run() -> int:
 	test_patrol_repairs_line()
 	test_belief_age()
 	test_replay_equals_live()
+	completed = true
 	return failed
 
 

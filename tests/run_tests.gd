@@ -12,13 +12,25 @@ func _init() -> void:
 	test_determinism()
 	test_different_seed_diverges()
 	print("\nComunicaciones")
-	_failed += CommsTests.new().run()
+	_failed += _suite("Comunicaciones", CommsTests.new())
 	print("\nModelos")
-	_failed += ModelTests.new().run()
+	_failed += _suite("Modelos", ModelTests.new())
+	print("\nInterfaz")
+	_failed += _suite("Interfaz", UiTests.new(), true)
 	print("\nCalidad")
-	_failed += QualityTests.new().run()
+	_failed += _suite("Calidad", QualityTests.new())
 	print("\n%s" % ("TODO OK" if _failed == 0 else "FALLARON %d" % _failed))
 	quit(1 if _failed > 0 else 0)
+
+
+## Ejecuta una suite y la da por fallida si no llegó al final (por ejemplo, por un error de script
+## a mitad de camino, que de otro modo pasaría desapercibido).
+func _suite(name: String, suite: Object, needs_tree: bool = false) -> int:
+	var failed: int = suite.run(self) if needs_tree else suite.run()
+	if not suite.completed:
+		print("  FAIL la suite «%s» no terminó (¿error de script?)" % name)
+		failed += 1
+	return failed
 
 
 func check(cond: bool, name: String) -> void:

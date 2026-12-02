@@ -1,0 +1,8 @@
+{
+  "overview": {"center": [875, 0], "distance": 3300, "pitch": 62},
+  "fronts": [
+    {"id": "hq", "name": {"es": "Puesto de mando", "en": "Command post"}, "center": [150, 0], "distance": 600, "pitch": 40},
+    {"id": "s1", "name": {"es": "Sector 1", "en": "Sector 1"}, "center": [850, 150], "distance": 700, "pitch": 42},
+    {"id": "s2", "name": {"es": "Sector 2", "en": "Sector 2"}, "center": [1850, -520], "distance": 700, "pitch": 42}
+  ]
+}

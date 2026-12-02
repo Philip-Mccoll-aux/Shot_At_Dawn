@@ -14,6 +14,8 @@ static func build(seed_value: int = 1916, scripted: bool = true) -> Comms:
 	var c := Comms.new(sim)
 	c.add_unit(&"bn1", "1st Bn", Vector2(700, 250), 800, Vector2(1150, 200))
 	c.add_unit(&"bn2", "2nd Bn", Vector2(1700, -550), 800, Vector2(2050, -500))
+	c.units[&"bn1"]["front"] = &"s1"
+	c.units[&"bn2"]["front"] = &"s2"
 	c.add_line(&"bn1")
 	c.add_line(&"bn2")
 	c.start()

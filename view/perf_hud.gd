@@ -9,7 +9,8 @@ var _label := Label.new()
 var _accum: float = 0.0
 var _frames: int = 0
 var _worst: float = 0.0
-var top_right := false
+enum HudCorner { TOP_LEFT, BOTTOM_RIGHT }
+var corner: HudCorner = HudCorner.TOP_LEFT
 var extra_info: Callable = func() -> String: return ""
 
 
@@ -17,8 +18,9 @@ func _ready() -> void:
 	layer = 50
 	var box := VBoxContainer.new()
 	box.position = Vector2(12, 12)
-	if top_right:
-		box.position = Vector2(get_viewport().get_visible_rect().size.x - 470, 12)
+	if corner == HudCorner.BOTTOM_RIGHT:
+		var vs := get_viewport().get_visible_rect().size
+		box.position = Vector2(vs.x - 470, vs.y - 150)
 	add_child(box)
 	_label.add_theme_font_size_override("font_size", 18)
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
