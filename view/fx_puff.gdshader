@@ -4,7 +4,7 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
 // Bocanadas de humo, polvo y fogonazos. Todas son instancias de UN MultiMesh de cuadrados que miran
 // a la cámara (una sola llamada de dibujo); la animación la calcula la GPU a partir de lo que cada
 // instancia lleva dentro, sin tocar la CPU por bocanada:
-//   INSTANCE_CUSTOM = (instante de nacimiento, duración, tamaño, tipo)  tipo: 0 fogonazo, 1 humo, 2 polvo
+//   INSTANCE_CUSTOM = (instante de nacimiento, duración, tamaño, tipo)  tipo: 0 fogonazo, 1 humo, 2 polvo, 3 tiza
 //   la base de la transformación guarda (ascenso total, deriva x, deriva z) en sus primeras filas.
 // Las instancias fuera de su vida colapsan a un punto: no dibujan nada.
 
@@ -49,6 +49,9 @@ void fragment() {
 	} else if (v_kind < 1.5) {  // humo
 		col = mix(vec3(0.09, 0.085, 0.08), vec3(0.40, 0.39, 0.37), v_age);
 		a = soft * 0.95 * smoothstep(0.0, 0.08, v_age) * (1.0 - v_age);
+	} else if (v_kind > 2.5) {  // tiza: la columna blanca de una mina
+		col = mix(vec3(0.86, 0.83, 0.76), vec3(0.62, 0.59, 0.53), v_age);
+		a = soft * 0.97 * (1.0 - v_age * v_age);
 	} else {  // polvo y tierra
 		col = mix(vec3(0.27, 0.21, 0.15), vec3(0.44, 0.39, 0.32), v_age);
 		a = soft * 0.95 * (1.0 - v_age * v_age);

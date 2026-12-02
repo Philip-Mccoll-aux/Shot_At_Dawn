@@ -4,7 +4,7 @@ extends Node
 ## Lo que se dibuja de cada batallón es la VERDAD solo si está a la vista del puesto de observación;
 ## si no, un estandarte en su última posición conocida y su antigüedad.
 
-const SPEEDS := [0, 1, 10, 60]
+const SPEEDS := [0, 1, 10, 60, 600]  # el último es «Saltar»: corre hasta la próxima novedad
 
 var comms: Comms
 var battle: Battle
@@ -60,7 +60,9 @@ var _plan_locked := Label.new()
 var _end_shown := false
 var _was_started := false
 var _speed_buttons: Array[Button] = []
-var _bar_buttons: Dictionary = {}  # id -> botón de la barra de batallones (arriba)
+var _bar_buttons: Dictionary = {}
+var _mine_shown := false
+var _shake: float = 0.0  # temblor de cámara (segundos que quedan)  # id -> botón de la barra de batallones (arriba)
 var _inbox_seen: int = 0  # informes ya avisados
 var _end_phase: String = ""  # solo para capturas: fase de la pantalla final que se muestra
 var slow_on_news := true  # bajar de 60x a 10x cuando llega una noticia grave
@@ -550,6 +552,14 @@ func _process(delta: float) -> void:
 		if target > comms.sim.now:
 			comms.sim.run_until(target)
 	world.camera.external_pan = joystick.value
+	if _shake > 0.0:
+		_shake = maxf(0.0, _shake - delta)
+		var amp := _shake * 0.6
+		world.camera.camera.h_offset = randf_range(-amp, amp)
+		world.camera.camera.v_offset = randf_range(-amp, amp)
+		if _shake == 0.0:
+			world.camera.camera.h_offset = 0.0
+			world.camera.camera.v_offset = 0.0
 	fire.active = _speed > 0 and world.camera.level > 0 and not _no_fx  # el fuego se ve en batalla y escaramuza
 	_check_milestones()
 	_check_news()
@@ -600,6 +610,9 @@ func _check_milestones() -> void:
 		if _speed > 1:
 			set_speed(1)
 		_refresh_plan()
+	if battle.mine_done and not _mine_shown:
+		_mine_shown = true
+		_show_mine()
 	if battle.ended and not _end_shown:
 		_end_shown = true
 		set_speed(0)
@@ -618,6 +631,47 @@ func _check_milestones() -> void:
 		end_screen.show_result(battle.result, names, 1916, AfterAction.timeline(battle), AfterAction.losses_summary(comms), unit_names)
 		if _end_phase != "":
 			end_screen._show_phase(_end_phase)
+
+
+## La mina: una columna de tierra enorme, un estampido que se siente y un cráter que queda.
+func _show_mine() -> void:
+	var c := battle.mine_pos
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1720
+	fx.mine_blast(_ground(c))
+	for k in 3:
+		fx.shell_burst(_ground(c + Vector2(rng.randf_range(-30, 30), rng.randf_range(-30, 30))))
+	audio.mine(_ground(c))
+	show_toast(Strings.t("mine_toast"), 5.0)
+	if _speed > 2:
+		set_speed(2)
+	var focus := Vector2(world.camera.focus.x, world.camera.focus.z)
+	_shake = clampf(1.6 - focus.distance_to(c) / 2000.0, 0.3, 1.4)
+	var crater := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 34.0
+	cyl.bottom_radius = 26.0
+	cyl.height = 1.2
+	cyl.radial_segments = 14
+	crater.mesh = cyl
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.86, 0.84, 0.76)  # tiza blanca removida, como en Hawthorn Ridge
+	m.roughness = 1.0
+	crater.material_override = m
+	var inner := MeshInstance3D.new()
+	var ic := CylinderMesh.new()
+	ic.top_radius = 22.0
+	ic.bottom_radius = 14.0
+	ic.height = 1.3
+	ic.radial_segments = 12
+	inner.mesh = ic
+	var im := StandardMaterial3D.new()
+	im.albedo_color = Color(0.22, 0.19, 0.15)
+	inner.material_override = im
+	crater.add_child(inner)
+	crater.position = _ground(c, 0.1)
+	crater.name = "MineCrater"
+	add_child(crater)
 
 
 ## Silbatos a lo largo de las trincheras británicas que el jugador tiene cerca.
@@ -657,7 +711,9 @@ func _check_news() -> void:
 		var name: String = comms.units[r["unit"]]["name"]
 		var body := ReportTray.report_text(comms, r).split("\n")[0]
 		show_toast(body if name in body else "%s — %s" % [name, body], 5.0)
-		if slow_on_news and _speed == 3 and battle.started and r["kind"] in SLOW_KINDS:
+		if _speed == 4:
+			set_speed(2)  # «Saltar» se detiene en la primera novedad
+		elif slow_on_news and _speed == 3 and battle.started and r["kind"] in SLOW_KINDS:
 			set_speed(2)
 
 
@@ -828,7 +884,7 @@ func _build_ui() -> void:
 	var speeds := HBoxContainer.new()
 	var sg := ButtonGroup.new()
 	for i in SPEEDS.size():
-		var key: String = ["pause", "speed1", "speed10", "speed60"][i]
+		var key: String = ["pause", "speed1", "speed10", "speed60", "speed_skip"][i]
 		var b := _tr_btn(key, func() -> void: set_speed(i), true, sg, 72.0, 48.0)
 		b.button_pressed = (i == _speed)
 		_speed_buttons.append(b)
@@ -1132,6 +1188,22 @@ func _build_plan_tab() -> void:
 		_plan_widgets.append(b)
 		arow.add_child(b)
 	_plan_box.add_child(arow)
+	var ml := Label.new()
+	_tr.append([ml, "plan_mine"])
+	_plan_box.add_child(ml)
+	var mrow := HBoxContainer.new()
+	var mg := ButtonGroup.new()
+	for t in Battle.MINE_CHOICES:
+		var mt: int = t
+		var mb := _btn(Strings.clock(mt) if mt > 0 else Strings.t("mine_no"), func() -> void:
+			comms.command(&"plan_mine", {"t": mt})
+			_refresh_plan(), true, mg, 140.0 if mt > 0 else 150.0, 46.0)
+		mb.set_meta("mine", mt)
+		if mt == 0:
+			_tr.append([mb, "mine_no"])
+		_plan_widgets.append(mb)
+		mrow.add_child(mb)
+	_plan_box.add_child(mrow)
 	var ll := Label.new()
 	ll.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ll.custom_minimum_size = Vector2(430, 0)
@@ -1182,6 +1254,9 @@ func _refresh_plan() -> void:
 		if b.has_meta("lift"):
 			var m: Array = b.get_meta("lift")
 			b.set_pressed_no_signal(int(battle.sectors[m[0]]["lift_at"]) == int(m[1]))
+		elif b.has_meta("mine"):
+			b.disabled = locked or battle.mine_done
+			b.set_pressed_no_signal(int(battle.plan["mine"]) == int(b.get_meta("mine")))
 		elif b.has_meta("lie_out"):
 			var lid: StringName = b.get_meta("lie_out")
 			b.disabled = locked or comms.sim.now >= Battle.LIE_OUT_AT
@@ -1340,6 +1415,9 @@ func _parse_test_args() -> void:
 			fire.step(0.05)
 			fx.now += 0.05
 			t += 0.05
+	if a.has("fog"):  # multiplica la niebla (para comparar capturas)
+		world.fog_mult = float(a["fog"])
+		world._update_fog()
 	if a.has("nosound"):
 		audio.set_enabled(false)
 		music.set_enabled(false)

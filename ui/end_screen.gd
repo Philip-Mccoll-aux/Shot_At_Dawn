@@ -99,6 +99,8 @@ func _show_phase(p: String) -> void:
 				lines.append(Strings.t("end_ff") % int(result["friendly_fire"]))
 			lines.append(Strings.t("end_detained") % int(result["detained"]))
 			lines.append("")
+			if result.get("why", &"") == &"stalemate":
+				lines.append(Strings.t("end_stalemate") % Strings.clock(int(result["t"])))
 			lines.append(Strings.t("end_history"))
 			_body.text = "\n".join(lines)
 			if not timeline.is_empty() or not comm_losses.is_empty():

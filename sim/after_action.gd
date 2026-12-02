@@ -7,7 +7,7 @@ extends RefCounted
 const REPORT_OF := {
 	&"lying_out": &"lying_out", &"zero_hour": &"zero_hour", &"pinned": &"pinned", &"routed": &"routed",
 	&"captured": &"captured", &"assault_failed": &"assault_failed", &"friendly_fire": &"friendly_fire",
-	&"counter_repulsed": &"counter_repulsed", &"trench_lost": &"routed",
+	&"counter_repulsed": &"counter_repulsed", &"trench_lost": &"routed", &"mine": &"mine",
 }
 const MATCH_WINDOW := 120  # s: un informe observado poco después del hecho lo cuenta
 const MAX_ROWS := 11

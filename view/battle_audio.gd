@@ -5,7 +5,7 @@ extends Node3D
 ## Los sonidos con lugar suenan en 3D (se oyen desde la cámara: atenuados y apagados con la distancia,
 ## y a izquierda o derecha); el retumbar y el viento son de fondo.
 
-const POOL := 14
+const POOL := 22
 const RATE_LOW := 11025  # para lo grave (impactos, retumbar, viento)
 const RATE_HIGH := 22050  # para lo agudo (silbato, ametralladora)
 
@@ -32,6 +32,7 @@ func _init() -> void:
 	streams["mg"] = _make_mg()
 	streams["whistle"] = _make_whistle()
 	streams["wind"] = _make_wind()
+	streams["rifle"] = _make_rifle()
 	for k in POOL:
 		var p := AudioStreamPlayer3D.new()
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
@@ -94,6 +95,17 @@ func gun(pos: Vector3, heavy: bool) -> void:
 	play_at("gun", pos, 5.0 if heavy else 2.0, 0.1)
 	if heavy:
 		_pool[(_next + _pool.size() - 1) % _pool.size()].pitch_scale *= 0.75
+
+
+func rifle(pos: Vector3) -> void:
+	play_at("rifle", pos, -4.0, 0.2)
+
+
+## La mina: varios estampidos graves superpuestos, muy fuertes.
+func mine(pos: Vector3) -> void:
+	for k in 4:
+		play_at("impact", pos + Vector3(k * 6.0, 0, -k * 4.0), 16.0, 0.0)
+		_pool[(_next + _pool.size() - 1) % _pool.size()].pitch_scale = 0.38 + 0.07 * k
 
 
 func mg(pos: Vector3) -> void:
@@ -168,9 +180,13 @@ func _make_impact() -> AudioStreamWAV:
 		lp += a * (noise - lp)
 		lp2 += 0.05 * (lp - lp2)
 		var crack := noise * exp(-t * 55.0) * 0.8
-		var thump := sin(TAU * (48.0 - 18.0 * t) * t) * exp(-t * 5.0)
-		s[i] = (lp * 1.6 + lp2 * 3.0) * exp(-t * 2.6) + crack + thump * 0.9
-	return _to_wav(_normalize(s, 0.95), RATE_LOW)
+		# Golpe grave que baja de 60 a ~30 Hz, con su armónico (los altavoces pequeños no dan 30 Hz;
+		# el armónico hace que el oído «oiga» el grave igual).
+		var ph := TAU * (60.0 - 28.0 * minf(t, 1.0)) * t
+		var thump := (sin(ph) + 0.45 * sin(ph * 2.0)) * exp(-t * 3.0)
+		var x := (lp * 1.4 + lp2 * 3.0) * exp(-t * 2.4) + crack * 0.7 + thump * 2.2
+		s[i] = tanh(x * 0.9)  # saturación suave: suena más fuerte sin cortar
+	return _to_wav(_normalize(s, 0.97), RATE_LOW)
 
 
 func _make_gun() -> AudioStreamWAV:
@@ -182,8 +198,9 @@ func _make_gun() -> AudioStreamWAV:
 		var t := float(i) / RATE_LOW
 		var noise := _rng.randf_range(-1.0, 1.0)
 		lp += lerpf(0.4, 0.06, minf(t / 0.3, 1.0)) * (noise - lp)
-		var thump := sin(TAU * (70.0 - 30.0 * t) * t) * exp(-t * 9.0)
-		s[i] = lp * 2.0 * exp(-t * 5.5) + thump + noise * exp(-t * 90.0) * 0.6
+		var ph := TAU * (75.0 - 35.0 * t) * t
+		var thump := (sin(ph) + 0.4 * sin(ph * 2.0)) * exp(-t * 7.0)
+		s[i] = tanh(lp * 1.8 * exp(-t * 5.5) + thump * 1.8 + noise * exp(-t * 90.0) * 0.6)
 	return _to_wav(_normalize(s, 0.9), RATE_LOW)
 
 
@@ -198,8 +215,22 @@ func _make_far() -> AudioStreamWAV:
 		lp += 0.06 * (_rng.randf_range(-1.0, 1.0) - lp)
 		lp2 += 0.03 * (lp - lp2)
 		var env := minf(t / 0.06, 1.0) * exp(-t * 1.6)
-		s[i] = (lp2 * 4.0 + sin(TAU * 38.0 * t) * 0.3) * env
+		s[i] = (lp2 * 3.0 + sin(TAU * 34.0 * t) * 0.9 + sin(TAU * 68.0 * t) * 0.35) * env
 	return _to_wav(_normalize(s, 0.9), RATE_LOW)
+
+
+## Un disparo de fusil lejano: chasquido seco y una cola corta.
+func _make_rifle() -> AudioStreamWAV:
+	var n := int(RATE_HIGH * 0.6)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE_HIGH
+		var noise := _rng.randf_range(-1.0, 1.0)
+		lp += 0.08 * (noise - lp)
+		s[i] = noise * exp(-t * 260.0) + lp * 2.5 * exp(-t * 9.0) * minf(t / 0.004, 1.0)
+	return _to_wav(_normalize(s, 0.8), RATE_HIGH)
 
 
 func _make_mg() -> AudioStreamWAV:

@@ -31,6 +31,8 @@ var _counter_timer: float = 0.5
 var _mg_timer: float = 0.2
 var _mg_sound: Dictionary = {}  # sector -> segundos hasta la próxima ráfaga audible
 var _snd_rng := RandomNumberGenerator.new()
+var _rifle_timer: float = 0.3
+var rifles: int = 0
 
 
 func _init() -> void:
@@ -95,6 +97,26 @@ func step(delta: float) -> void:
 				var sp := gp + Vector2(0.0, _snd_rng.randf_range(-80.0, 80.0))
 				if _near_camera(sp):
 					audio.mg(_ground(sp, 1.3))
+	# Fusilería: mientras se combate en un sector, disparos sueltos de los dos lados.
+	if audio != null and battle.started:
+		_rifle_timer -= delta
+		if _rifle_timer <= 0.0:
+			_rifle_timer = _snd_rng.randf_range(0.08, 0.35)
+			var spots: Array[Vector2] = []
+			for sid in battle.sectors:
+				var sc: Dictionary = battle.sectors[sid]
+				if battle.german_firing(sid):
+					spots.append(Vector2(float(sc["german_x"]), _snd_rng.randf_range(float(sc["z0"]), float(sc["z1"]))))
+				for id in battle.comms.units:
+					var u: Dictionary = battle.comms.units[id]
+					if battle.comms.is_friendly(id) and int(u["strength"]) > 0 and u.get("sector", &"") == sid \
+							and (u["status"] == &"advancing" or u["status"] == &"pinned" or sc["captured"]):
+						spots.append(battle.comms.position_of(id, battle.sim.now) + Vector2(_snd_rng.randf_range(-20, 20), _snd_rng.randf_range(-60, 60)))
+			if not spots.is_empty():
+				var sp: Vector2 = spots[_snd_rng.randi_range(0, spots.size() - 1)]
+				if _near_camera(sp):
+					audio.rifle(_ground(sp, 1.5))
+					rifles += 1
 	_mg_timer -= delta
 	if _mg_timer <= 0.0:
 		_mg_timer = _rng.randf_range(0.08, 0.2)

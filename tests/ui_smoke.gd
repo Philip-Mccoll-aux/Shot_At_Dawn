@@ -247,6 +247,21 @@ func _run() -> void:
 			texts_ok = false
 	check(texts_ok, "todos los reportes tienen texto")
 
+	# «Saltar» corre hasta la primera novedad (aquí, el 1st Bn que sale antes a las 07:15)
+	var mine_btn: Button = null
+	for w: Button in demo._plan_widgets:
+		if w.has_meta("mine") and int(w.get_meta("mine")) == Battle.MINE_CHOICES[1]:
+			mine_btn = w
+	mine_btn.pressed.emit()
+	check(int(demo.battle.plan["mine"]) == Battle.MINE_CHOICES[1], "el plan permite elegir la hora de la mina (07:28)")
+	demo.set_speed(4)
+	var waited := 0.0
+	while demo._speed == 4 and waited < 20.0:
+		await process_frame
+		waited += 0.016
+	check(demo._speed == 2 and demo.comms.sim.now >= Battle.LIE_OUT_AT, "«Saltar» corre hasta la primera novedad y baja a 10x (%s)" % Strings.clock(demo.comms.sim.now))
+	demo.set_speed(0)
+
 	# La hora cero: aviso, plan bloqueado, y la batalla deja cuerpos (solo se dibujan los que se ven)
 	demo.death_rate = 4000.0
 	var alive0: Dictionary = demo._shown_alive.duplicate()
@@ -256,6 +271,7 @@ func _run() -> void:
 	for k in 12:
 		await process_frame
 	check(demo.battle.started and demo._was_started and demo._toast.visible, "a la hora cero suenan los silbatos y se avisa")
+	check(demo.battle.mine_done and demo.has_node("MineCrater"), "la mina estalla y deja su cráter de tiza")
 	check(lift_btn.disabled and lie_btn.disabled and demo._plan_locked.visible, "pasada la hora cero el plan queda bloqueado")
 	check(demo._inbox_seen == demo.comms.inbox.size(), "cada informe nuevo se revisa por si hay que avisar")
 	demo.set_speed(3)

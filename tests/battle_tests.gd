@@ -27,6 +27,7 @@ func run() -> int:
 	test_balance()
 	test_discipline()
 	test_lie_out()
+	test_mine_and_stalemate()
 	test_after_action()
 	completed = true
 	return failed
@@ -54,6 +55,7 @@ func test_barrage_and_plan() -> void:
 	var w0: float = b.sectors[&"s1"]["wire"]
 	b.sim.run_until(3000)
 	check(float(b.sectors[&"s1"]["wire"]) < w0 and float(b.sectors[&"s1"]["wire"]) > w0 - 0.2, "la barrera corta la alambrada, pero poco (%.2f -> %.2f)" % [w0, b.sectors[&"s1"]["wire"]])
+	b.comms.command(&"plan_mine", {"t": 0})  # sin mina: aquí se mide el tiempo normal hasta el parapeto
 	b.comms.command(&"plan_lift", {"sector": &"s1", "t": 5700})
 	b.comms.command(&"plan_assault", {"unit": &"bn3", "on": true})
 	check(int(b.sectors[&"s1"]["lift_at"]) == 5700 and b.plan["assault"][&"bn3"], "antes de la hora cero el plan se puede cambiar")
@@ -228,7 +230,7 @@ func test_reports_and_replay() -> void:
 func test_end() -> void:
 	var b := _b()
 	b.sim.run_until(Battle.DAY_END + 1)
-	check(b.ended and b.result["why"] == &"day_end" and b.result.has("rating"), "a las 11:30 termina el día con un resultado")
+	check(b.ended and b.result["why"] in [&"day_end", &"stalemate"] and b.result.has("rating"), "el ataque termina (a las 11:30 o antes si se estanca) con un resultado (%s)" % b.result["why"])
 	var keys := ["rating", "taken", "british_losses", "german_losses", "detained", "loss_ratio", "friendly_fire"]
 	var ok := true
 	for k in keys:
@@ -364,3 +366,35 @@ func test_after_action() -> void:
 	var lossum := AfterAction.losses_summary(b.comms)
 	check(lossum.has("runners_lost") and lossum["runners_lost"] + lossum["wire_lost"] == b.comms.history.filter(func(h: Dictionary) -> bool: return h["kind"] == &"msg_lost").size(),
 		"el recuento de mensajes perdidos cuadra con el registro (%s)" % str(lossum))
+
+
+func test_mine_and_stalemate() -> void:
+	var a := _b()
+	var g0: int = a.comms.units[&"g1"]["strength"]
+	var r0: int = a.sectors[&"s1"]["recover"]
+	check(int(a.plan["mine"]) == Battle.MINE_CHOICES[0], "por defecto la mina estalla a las 07:20, como en la historia")
+	a.sim.run_until(Battle.MINE_CHOICES[0] - 10)
+	check(not a.mine_done, "la mina no estalla antes de su hora")
+	a.sim.run_until(Battle.MINE_CHOICES[0] + 10)
+	check(a.mine_done and int(a.comms.units[&"g1"]["strength"]) < g0 and int(a.sectors[&"s1"]["recover"]) < r0,
+		"la mina mata a parte de la guarnición, pero los pone en guardia: salen antes a los parapetos (%d -> %d s)" % [r0, a.sectors[&"s1"]["recover"]])
+	a.comms.command(&"plan_mine", {"t": Battle.MINE_CHOICES[1]})
+	check(int(a.plan["mine"]) == Battle.MINE_CHOICES[0], "una mina que ya estalló no se puede reprogramar")
+	var late := _b()
+	var lr0: int = late.sectors[&"s1"]["recover"]
+	late.comms.command(&"plan_mine", {"t": Battle.MINE_CHOICES[1]})
+	late.sim.run_until(Battle.ZERO_HOUR)
+	check(late.mine_done and int(late.sectors[&"s1"]["recover"]) > int(round(lr0 * 0.4)), "a las 07:28 la mina sorprende más: alerta menos")
+	var none := _b()
+	none.comms.command(&"plan_mine", {"t": 0})
+	none.sim.run_until(Battle.ZERO_HOUR + 60)
+	check(not none.mine_done, "se puede no volar la mina")
+	# Si nada se mueve, el ataque termina antes de las 11:30
+	var q := _b()
+	q.sim.run_until(Battle.DAY_END + 1)
+	check(q.ended and (q.result["why"] == &"day_end" or int(q.result["t"]) < Battle.DAY_END), "fin por estancamiento antes de las 11:30 (%s a las %d)" % [q.result["why"], q.result["t"]])
+	var busy := _b()
+	busy.sim.run_until(Battle.QUIET_FROM + 10)
+	busy.comms.command(&"order", {"unit": &"bn3", "kind": &"advance", "channel": &"wire"})
+	busy.sim.run_until(Battle.QUIET_FROM + Battle.QUIET_END + 60)
+	check(not busy.ended, "mientras hay unidades en marcha el ataque no se da por terminado")

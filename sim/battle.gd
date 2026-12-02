@@ -47,13 +47,22 @@ const HOLD_STRENGTH := 300  # hombres necesarios para rechazar el contraataque
 const CASUALTY_REPORT_EVERY := 80
 const TRENCH_TOL := 40.0  # a menos de esto de la línea de su trinchera, una unidad está «en su trinchera»
 const LIFT_CHOICES := [5100, 5400, 5550, 5700, 5850]  # 07:25, 07:30, 07:32:30, 07:35, 07:37:30
+## La mina bajo la trinchera alemana del sector 1 (como la de Hawthorn Ridge, que estalló a las 07:20,
+## diez minutos antes de la hora cero, y puso en guardia a los alemanes). 0 = no se vuela.
+const MINE_CHOICES := [5400 - 600, 5400 - 120, 0]  # 07:20, 07:28, no
+const MINE_KILL := 0.12  # parte de la guarnición del sector que muere en la explosión
+const QUIET_FROM := ZERO_HOUR + 3600  # desde aquí, si no pasa nada durante QUIET_END, el ataque termina
+const QUIET_END := 900
 const LIE_OUT_AT := ZERO_HOUR - 900  # 07:15: los que salen antes se tumban en tierra de nadie
 const LIE_OUT_FRACTION := 0.45  # qué parte de tierra de nadie cruzan antes de tumbarse
 
 var comms: Comms
 var sim: Simulation
 var sectors: Dictionary = {}
-var plan: Dictionary = {"lift": {}, "assault": {}, "lie_out": {}}
+var plan: Dictionary = {"lift": {}, "assault": {}, "lie_out": {}, "mine": MINE_CHOICES[0]}
+var mine_done := false
+var mine_pos := Vector2.ZERO
+var _quiet_since: int = -1
 var started := false  # ¿pasó la hora cero?
 var ended := false
 var result: Dictionary = {}
@@ -74,6 +83,7 @@ func _init(comms_: Comms) -> void:
 	comms.command_handlers[&"plan_lift"] = _cmd_plan_lift
 	comms.command_handlers[&"plan_assault"] = _cmd_plan_assault
 	comms.command_handlers[&"plan_lie_out"] = _cmd_plan_lie_out
+	comms.command_handlers[&"plan_mine"] = _cmd_plan_mine
 	comms.command_handlers[&"lift_barrage"] = _cmd_lift
 	comms.command_handlers[&"fire_mission"] = _cmd_fire_mission
 	comms.command_handlers[&"end_day"] = func(_a: Dictionary) -> void: end_battle(&"called_off")
@@ -251,6 +261,58 @@ func _cmd_plan_lie_out(a: Dictionary) -> void:
 	plan["lie_out"][id] = bool(a["on"])
 
 
+## Hora de volar la mina (una de MINE_CHOICES). Solo antes de que estalle y antes de la hora cero.
+func _cmd_plan_mine(a: Dictionary) -> void:
+	var t := int(a["t"])
+	if started or mine_done or not t in MINE_CHOICES or (t > 0 and t <= sim.now):
+		return
+	plan["mine"] = t
+
+
+func mine_sector() -> StringName:
+	return sectors.keys()[0] if not sectors.is_empty() else &""
+
+
+## La mina estalla: mata a parte de la guarnición, aturde al resto, y avisa de que el ataque es inminente
+## (si estalla mucho antes de la hora cero, al levantarse la barrera salen enseguida a los parapetos).
+func _detonate_mine() -> void:
+	mine_done = true
+	var sid := mine_sector()
+	if sid == &"":
+		return
+	var s: Dictionary = sectors[sid]
+	var g: Dictionary = comms.units[s["german"]]
+	g["strength"] = int(g["strength"]) - int(round(float(g["strength"]) * MINE_KILL))
+	g["morale"] = maxf(0.0, float(g.get("morale", 100.0)) - 15.0)
+	var early := sim.now <= ZERO_HOUR - 300
+	s["recover"] = int(round(float(s["recover"]) * (0.4 if early else 0.85)))
+	mine_pos = Vector2(float(s["german_x"]), lerpf(float(s["z0"]), float(s["z1"]), 0.5))
+	events.append({"t": sim.now, "kind": &"mine", "sector": sid, "pos": mine_pos, "unit": &""})
+
+
+## ¿Está la batalla parada? Nadie se mueve ni está clavado, no hay contraataque pendiente ni misiones,
+## ni mensajes en camino ni órdenes recientes.
+func is_quiet() -> bool:
+	for id in comms.units:
+		var u: Dictionary = comms.units[id]
+		if not comms.is_friendly(id) or int(u["strength"]) <= 0:
+			continue
+		if u["status"] != &"holding" or u.get("routed", false) or u.get("crawling", false):
+			return false
+	for sid in sectors:
+		var sc: Dictionary = sectors[sid]
+		if sc["captured"] and sim.now < int(sc["captured_at"]) + COUNTERATTACK_AFTER + TICK:
+			return false
+		if sim.now < int(sc["mission_to"]):
+			return false
+	for m: Dictionary in comms.transit:
+		if int(m["arrive"]) > sim.now:
+			return false
+	if not comms.sent_orders.is_empty() and sim.now - int(comms.sent_orders[-1]["sent_at"]) < QUIET_END:
+		return false
+	return true
+
+
 ## Dónde se tumba una unidad que sale antes: casi a mitad de tierra de nadie, frente a su objetivo.
 func lie_out_point(id: StringName) -> Vector2:
 	var u: Dictionary = comms.units[id]
@@ -322,6 +384,16 @@ func _on_tick(_s: Simulation, _d: Dictionary) -> void:
 	if counter_barrage_active():
 		_counter_barrage(losses, under_fire)
 	_apply(losses, under_fire)
+	if not mine_done and int(plan["mine"]) > 0 and sim.now >= int(plan["mine"]):
+		_detonate_mine()
+	if not ended and sim.now >= QUIET_FROM:
+		if is_quiet():
+			if _quiet_since < 0:
+				_quiet_since = sim.now
+			elif sim.now - _quiet_since >= QUIET_END:
+				end_battle(&"stalemate")
+		else:
+			_quiet_since = -1
 	if not ended and sectors.size() > 0 and captured_count() == sectors.size() and _all_captures_held():
 		end_battle(&"all_taken")
 	if not ended:

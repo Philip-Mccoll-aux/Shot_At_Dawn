@@ -6,7 +6,7 @@ extends Node3D
 
 const SHADER := preload("res://view/fx_puff.gdshader")
 
-enum Kind { FLASH = 0, SMOKE = 1, DIRT = 2 }
+enum Kind { FLASH = 0, SMOKE = 1, DIRT = 2, CHALK = 3 }
 
 ## Multiplica cuántas bocanadas lleva cada efecto (los niveles de calidad bajos dibujan menos).
 var density: float = 1.0
@@ -61,13 +61,31 @@ func _process(delta: float) -> void:
 
 ## Una bocanada. `rise`: metros que sube en toda su vida; `drift`: deriva horizontal total (m).
 func puff(kind: int, pos: Vector3, size: float, life: float, delay: float = 0.0, rise: float = 0.0, drift: Vector2 = Vector2.ZERO) -> void:
-	var i := _next
-	_next = (_next + 1) % _capacity
+	var i := _free_slot()
 	var spawn := now + delay
 	_mm.set_instance_custom_data(i, Color(spawn, life, size, float(kind)))
 	_mm.set_instance_transform(i, Transform3D(Basis(Vector3(rise, 0, 0), Vector3(drift.x, 0, 0), Vector3(drift.y, 0, 0)), pos))
 	_log[i] = {"spawn": spawn, "life": life, "kind": kind}
 	spawned_total += 1
+
+
+## Ranura para una bocanada nueva: la siguiente que ya terminó; si están todas vivas, la que antes
+## iba a acabar. Así el humo largo (la mina, una cortina) no lo pisan los fogonazos de la barrera.
+func _free_slot() -> int:
+	var best := _next
+	var best_end := INF
+	for k in _capacity:
+		var i := (_next + k) % _capacity
+		var e: Dictionary = _log[i]
+		var end: float = e["spawn"] + e["life"]
+		if end < now and e["spawn"] < now:
+			best = i
+			break
+		if end < best_end:
+			best_end = end
+			best = i
+	_next = (best + 1) % _capacity
+	return best
 
 
 ## Bocanadas que están vivas ahora mismo (empezadas y sin terminar).
@@ -102,6 +120,22 @@ func shell_burst(pos: Vector3) -> void:
 	for k in _n(8):
 		puff(Kind.SMOKE, pos + Vector3(0, 3, 0), _rng.randf_range(16.0, 28.0), _rng.randf_range(20.0, 32.0),
 			0.25 + k * 1.1, _rng.randf_range(25.0, 55.0), Vector2(8.0, 3.0) + Vector2(_rng.randf_range(-2, 2), _rng.randf_range(-2, 2)))
+
+
+## La explosión de una mina: un fogonazo enorme, una columna de tierra de más de cien metros y una nube
+## que tarda un minuto largo en irse. Pocas bocanadas pero muy grandes (cabe en el presupuesto de Low).
+func mine_blast(pos: Vector3) -> void:
+	puff(Kind.FLASH, pos + Vector3(0, 10, 0), 160.0, 1.0)
+	for k in 16:  # la columna de tiza: sube más de 200 m y cae
+		puff(Kind.CHALK, pos + Vector3(_rng.randf_range(-14, 14), 2.0, _rng.randf_range(-14, 14)), _rng.randf_range(50.0, 90.0),
+			_rng.randf_range(5.0, 9.0), k * 0.06, _rng.randf_range(120.0, 240.0), Vector2(_rng.randf_range(-10, 10), _rng.randf_range(-10, 10)))
+	for k in 8:  # el anillo de tierra que se abre a ras de suelo
+		var dir := Vector2.from_angle(TAU * k / 8.0)
+		puff(Kind.DIRT, pos + Vector3(dir.x * 10.0, 1.0, dir.y * 10.0), _rng.randf_range(40.0, 60.0), _rng.randf_range(6.0, 10.0),
+			0.1, _rng.randf_range(10.0, 25.0), dir * _rng.randf_range(60.0, 90.0))
+	for k in 12:
+		puff(Kind.SMOKE, pos + Vector3(_rng.randf_range(-15, 15), 8.0, _rng.randf_range(-15, 15)), _rng.randf_range(80.0, 130.0),
+			_rng.randf_range(60.0, 90.0), 0.4 + k * 0.5, _rng.randf_range(30.0, 70.0), Vector2(6.0, 2.0) + Vector2(_rng.randf_range(-2, 2), _rng.randf_range(-2, 2)))
 
 
 ## Fogonazo diminuto de una ametralladora o un fusil (se ve parpadear la trinchera enemiga).

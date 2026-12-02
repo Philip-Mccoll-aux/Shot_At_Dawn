@@ -44,6 +44,17 @@ func test_fx_view() -> void:
 		ring.puff(FxView.Kind.DIRT, Vector3.ZERO, 3.0, 10.0)
 	check(ring.spawned_total == 25 and ring._log.size() == 20 and ring.active_count() == 20, "el buffer circular se llena y reutiliza las ranuras más viejas (20 vivas de 25 creadas)")
 	check(ring.capacity() == 20, "el buffer no crece")
+	# El humo largo no lo pisan los efectos cortos mientras haya ranuras que caducan antes
+	var keep := FxView.new()
+	keep.set_capacity(10)
+	keep.puff(FxView.Kind.SMOKE, Vector3.ZERO, 50.0, 80.0)
+	for i in 60:
+		keep.now += 0.2
+		keep.puff(FxView.Kind.FLASH, Vector3.ZERO, 2.0, 0.3)
+	var long_alive := false
+	for e: Dictionary in keep._log:
+		long_alive = long_alive or (e["life"] == 80.0 and keep.now <= e["spawn"] + e["life"])
+	check(long_alive, "una nube de 80 s sobrevive a 60 fogonazos en un buffer de 10")
 	# Efectos compuestos
 	var a := FxView.new()
 	a.muzzle_blast(Vector3(0, 2, 0), Vector3(1, 0, 0), false)

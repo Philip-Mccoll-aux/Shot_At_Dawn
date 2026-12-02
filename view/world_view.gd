@@ -11,9 +11,9 @@ extends Node3D
 const SKY_SHADER := preload("res://view/sky.gdshader")
 
 const TIERS := [
-	{"name": "Low", "lod0": 350.0, "far": 2500.0, "fog": 0.0009, "shadows": false, "scale": 0.75, "soldier_mult": 1.0, "blob": true, "lod2": 120.0, "grade": false, "vignette": false, "clouds": true, "fx_capacity": 90, "fx_density": 0.6},
-	{"name": "Medium", "lod0": 500.0, "far": 3000.0, "fog": 0.0006, "shadows": false, "scale": 0.9, "soldier_mult": 1.0, "blob": true, "lod2": 150.0, "grade": true, "vignette": true, "clouds": true, "fx_capacity": 140, "fx_density": 0.85},
-	{"name": "High", "lod0": 900.0, "far": 3500.0, "fog": 0.0004, "shadows": true, "scale": 1.0, "soldier_mult": 1.0, "blob": true, "lod2": 200.0, "grade": true, "vignette": true, "clouds": true, "fx_capacity": 200, "fx_density": 1.0},
+	{"name": "Low", "lod0": 350.0, "far": 2500.0, "fog": 0.0009, "shadows": false, "scale": 0.75, "soldier_mult": 1.0, "blob": true, "lod2": 120.0, "grade": false, "vignette": false, "clouds": true, "fx_capacity": 130, "fx_density": 0.6},
+	{"name": "Medium", "lod0": 500.0, "far": 3000.0, "fog": 0.0006, "shadows": false, "scale": 0.9, "soldier_mult": 1.0, "blob": true, "lod2": 150.0, "grade": true, "vignette": true, "clouds": true, "fx_capacity": 200, "fx_density": 0.85},
+	{"name": "High", "lod0": 900.0, "far": 3500.0, "fog": 0.0004, "shadows": true, "scale": 1.0, "soldier_mult": 1.0, "blob": true, "lod2": 200.0, "grade": true, "vignette": true, "clouds": true, "fx_capacity": 300, "fx_density": 1.0},
 ]
 
 ## Qué hace falta dibujar a cada nivel de zoom de la cámara (0 mapa, 1 batalla, 2 escaramuza).
@@ -21,10 +21,10 @@ const TIERS := [
 ## soldados (en el mapa son símbolos); `lod_switch`/`lod2`: distancias a las que los soldados pasan
 ## al modelo simple y al impostor.
 const LEVEL_BUDGET := [
-	{"lod0": 1.0, "fog": 0.2, "crowds": false, "lod_switch": 60.0, "lod2": 120.0},
-	{"lod0": 260.0, "fog": 1.0, "crowds": true, "lod_switch": 70.0, "lod2": 160.0},
-	{"lod0": 180.0, "fog": 1.4, "crowds": true, "lod_switch": 110.0, "lod2": 280.0},
-	{"lod0": 120.0, "fog": 1.6, "crowds": true, "lod_switch": 150.0, "lod2": 320.0},
+	{"lod0": 1.0, "fog": 0.05, "crowds": false, "lod_switch": 60.0, "lod2": 120.0},
+	{"lod0": 260.0, "fog": 0.25, "crowds": true, "lod_switch": 70.0, "lod2": 160.0},
+	{"lod0": 180.0, "fog": 0.4, "crowds": true, "lod_switch": 110.0, "lod2": 280.0},
+	{"lod0": 120.0, "fog": 0.6, "crowds": true, "lod_switch": 150.0, "lod2": 320.0},
 ]
 
 signal quality_changed(tier: int)
@@ -44,6 +44,7 @@ var overrides: Dictionary = {}
 var _env := Environment.new()
 var _light := DirectionalLight3D.new()
 var _fog_base: float = 0.0009
+var fog_mult: float = 1.0  # solo para capturas comparativas (--fog)
 var _vignette := CanvasLayer.new()
 var _sky_mat := ShaderMaterial.new()
 var _t: float = 0.0
@@ -215,7 +216,7 @@ func apply_budget() -> void:
 func _update_fog() -> void:
 	var lb: Dictionary = LEVEL_BUDGET[clampi(camera.level, 0, LEVEL_BUDGET.size() - 1)]
 	var f := clampf(500.0 / maxf(camera.distance, 1.0), 0.04, 1.0)
-	_env.fog_density = _fog_base * lb["fog"] * f * f
+	_env.fog_density = _fog_base * lb["fog"] * f * f * fog_mult
 
 
 ## Dibuja una vez cada nivel de detalle para compilar sus shaders ahora y no como un tirón la
