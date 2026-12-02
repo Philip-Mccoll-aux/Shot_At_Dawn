@@ -11,9 +11,9 @@ extends Node3D
 const SKY_SHADER := preload("res://view/sky.gdshader")
 
 const TIERS := [
-	{"name": "Low", "lod0": 350.0, "far": 2500.0, "fog": 0.0009, "shadows": false, "scale": 0.75, "soldier_mult": 1.0, "blob": true, "lod2": 120.0, "grade": false, "vignette": false, "clouds": true},
-	{"name": "Medium", "lod0": 500.0, "far": 3000.0, "fog": 0.0006, "shadows": false, "scale": 0.9, "soldier_mult": 1.0, "blob": true, "lod2": 150.0, "grade": true, "vignette": true, "clouds": true},
-	{"name": "High", "lod0": 900.0, "far": 3500.0, "fog": 0.0004, "shadows": true, "scale": 1.0, "soldier_mult": 1.0, "blob": true, "lod2": 200.0, "grade": true, "vignette": true, "clouds": true},
+	{"name": "Low", "lod0": 350.0, "far": 2500.0, "fog": 0.0009, "shadows": false, "scale": 0.75, "soldier_mult": 1.0, "blob": true, "lod2": 120.0, "grade": false, "vignette": false, "clouds": true, "fx_capacity": 90, "fx_density": 0.6},
+	{"name": "Medium", "lod0": 500.0, "far": 3000.0, "fog": 0.0006, "shadows": false, "scale": 0.9, "soldier_mult": 1.0, "blob": true, "lod2": 150.0, "grade": true, "vignette": true, "clouds": true, "fx_capacity": 140, "fx_density": 0.85},
+	{"name": "High", "lod0": 900.0, "far": 3500.0, "fog": 0.0004, "shadows": true, "scale": 1.0, "soldier_mult": 1.0, "blob": true, "lod2": 200.0, "grade": true, "vignette": true, "clouds": true, "fx_capacity": 200, "fx_density": 1.0},
 ]
 
 ## Qué hace falta dibujar a cada nivel de zoom de la cámara (0 mapa, 1 batalla, 2 escaramuza).
@@ -36,7 +36,8 @@ var crowd := CrowdView.new()
 var camera := RtsCamera.new()
 var tier: int = 1
 ## Ajustes sueltos que pisan el nivel de calidad (para aislar factores al medir):
-## claves "lod0", "far", "fog", "shadows", "scale", "blob", "lod2", "grade", "vignette", "clouds".
+## claves "lod0", "far", "fog", "shadows", "scale", "blob", "lod2", "grade", "vignette", "clouds",
+## "fx_capacity" (bocanadas de humo a la vez) y "fx_density" (bocanadas por efecto).
 var overrides: Dictionary = {}
 
 var _env := Environment.new()

@@ -69,6 +69,37 @@ Límite conocido: los cuerpos son cosméticos (posiciones tomadas de los puestos
 caer); no se guardan con la partida. Cuando haya combate de verdad (Iteración 4) deberán salir de los eventos de
 la simulación para poder guardarse y reproducirse.
 
+## Humo, polvo y fogonazos
+
+`FxView`: un único MultiMesh de cuadrados que miran a la cámara (**una sola llamada de dibujo**) usado como buffer
+circular. La animación de cada bocanada (crecer, subir, derivar con el viento, desvanecerse) la calcula la GPU
+(`fx_puff.gdshader`) a partir de lo que cada instancia lleva dentro; la CPU solo escribe una instancia al crearla.
+
+| Efecto | Qué lleva |
+|---|---|
+| Disparo (`muzzle_blast`) | 1 fogonazo de ~0,15 s y 5 bocanadas de humo que suben y derivan; el obús lleva 1,6× |
+| Impacto (`shell_burst`) | 1 fogonazo, 6 de tierra (1,8–3,2 s) y una columna de 8 bocanadas de humo (20–32 s) |
+
+La calidad lo escala: Low cabe 90 bocanadas a la vez con densidad 0,6; Medium 140 con 0,85; High 200 con 1,0.
+
+`AmbientFire` es un bombardeo **solo cosmético** hasta que haya combate de verdad (Iteración 4): las baterías
+disparan cada 1,2–4,5 s sobre las líneas alemanas, y de vez en cuando cae fuego de contrabatería enemigo sobre
+las británicas. No genera nada en pausa, en el nivel de mapa ni a más de 1800 m de la cámara. Cuando existan
+las órdenes de artillería, `muzzle_blast` y `shell_burst` saldrán de los eventos de la simulación.
+
+**Riesgo conocido:** son cuadrados transparentes grandes y eso es relleno de píxeles, lo más caro en la Pi.
+`tools/perf_levels.sh` incluye filas «sin humo ni fogonazos» para medir cuánto pesa.
+
+## Cielo y paisaje
+
+- **Cielo** (`sky.gdshader`): degradado sucio del horizonte al cénit con nubes de ruido que se desplazan
+  despacio. Godot solo ejecuta un shader de cielo en los píxeles sin geometría, y la cámara casi siempre mira
+  hacia abajo, así que cuesta muy poco. Las nubes se pueden apagar (`clouds` en el nivel de calidad).
+- **Paisaje** alrededor del mapa jugable, hasta 3 km, con una rejilla irregular cuyos bordes coinciden con los del
+  mapa (~2 mil triángulos, una llamada de dibujo). Sin él el mapa flotaba en un vacío gris. El color usa solo
+  variaciones de gran escala: con celdas de cientos de metros, el ruido fino se veía como vetas.
+- **Límite de la zona de operaciones**: una línea fina que marca dónde acaba lo jugable.
+
 ## Trucos de arte (todos gratis o casi en ejecución)
 
 - **Oclusión pintada en los vértices** (`LowPoly.ao_min/ao_height`): la base de cada modelo se oscurece y la parte

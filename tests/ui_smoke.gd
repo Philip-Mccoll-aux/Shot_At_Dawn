@@ -121,6 +121,27 @@ func _run() -> void:
 		"solo se dibujan los cuerpos a la vista (%d de %d): la unidad que el jugador no ve no delata su suerte" % [demo.bodies.drawn_count(), expected_bodies])
 	check(demo.bodies.drawn_count() <= 60 / demo.world.crowd.men_per_soldier, "ningún cuerpo de la unidad que cayó fuera de la vista se dibuja")
 
+	# Bombardeo de ambiente: solo corre en batalla y escaramuza y con el tiempo en marcha
+	cam.set_level(1, 0.0)
+	demo._speed = 1
+	var fired0: int = demo.ambient.fired
+	await create_timer(3.0).timeout
+	check(demo.ambient.active and demo.ambient.fired > fired0 and demo.fx.spawned_total > 0 and demo.fx.visible,
+		"en batalla las baterías disparan y dejan humo (%d disparos, %d bocanadas)" % [demo.ambient.fired, demo.fx.spawned_total])
+	demo._speed = 0
+	await process_frame
+	await process_frame
+	var f1: int = demo.ambient.fired
+	await create_timer(0.8).timeout
+	check(not demo.ambient.active and demo.ambient.fired == f1, "en pausa el bombardeo se detiene")
+	cam.set_level(0, 0.0)
+	demo._speed = 1
+	await process_frame
+	await process_frame
+	check(not demo.ambient.active and not demo.fx.visible, "en el nivel de mapa no hay humo ni fogonazos")
+	cam.set_level(1, 0.0)
+	demo._speed = 1
+
 	# Cajones laterales
 	demo.drawer.open("reports")
 	check(demo.drawer.active() == "reports", "tocar «Reportes» abre su cajón")

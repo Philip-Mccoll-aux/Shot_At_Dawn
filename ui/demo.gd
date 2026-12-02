@@ -13,6 +13,8 @@ var joystick := VirtualJoystick.new()
 var tray := ReportTray.new()
 var props := PropsView.new()
 var bodies := BodiesView.new()
+var fx := FxView.new()
+var ambient := AmbientFire.new()
 var radial := RadialMenu.new()
 var drawer := SideDrawer.new()
 
@@ -44,6 +46,7 @@ var _frames: int = 0
 var _ready_done := false
 var _stats := false
 var _no_props := false  # solo para medir
+var _no_fx := false  # solo para medir
 ## Soldados por segundo (tiempo real) con que caen los de una unidad que sufre bajas.
 var death_rate: float = 30.0
 var _shown_alive: Dictionary = {}  # id -> soldados dibujados (fraccionario: caen de a poco)
@@ -62,12 +65,14 @@ func _ready() -> void:
 	add_child(world)
 	world.build(1916)
 	_build_world_objects()
-	props.build(MapLayout.build(1916, comms, world.rect), world.height, world.height_tex, world.rect)
+	var layout := MapLayout.build(1916, comms, world.rect)
+	props.build(layout, world.height, world.height_tex, world.rect)
 	add_child(props)
 	bodies.setup(world.height, world.height_tex, world.rect)
 	bodies.visible_filter = func(p: Vector2) -> bool: return comms.hq_pos.distance_to(p) <= Comms.VISION_RADIUS
 	add_child(bodies)
 	_body_rng.seed = 1916
+	_build_fx(layout)
 	hud.corner = PerfHud.HudCorner.BOTTOM_CENTER
 	add_child(hud)
 	hud.visible = false
@@ -321,6 +326,35 @@ func _make_marker() -> Dictionary:
 	return {"root": root, "flag_mat": fm, "label": label}
 
 
+## Humo y fogonazos: las baterías de detrás del puesto de mando disparan sobre las líneas alemanas.
+func _build_fx(layout: Dictionary) -> void:
+	add_child(fx)
+	ambient.fx = fx
+	ambient.height = world.height
+	ambient.camera = world.camera
+	for e: Dictionary in layout["field_gun"]:
+		ambient.guns.append({"pos": e["pos"], "yaw": e["yaw"], "heavy": false})
+	for e: Dictionary in layout["howitzer"]:
+		ambient.guns.append({"pos": e["pos"], "yaw": e["yaw"], "heavy": true})
+	var r := RandomNumberGenerator.new()
+	r.seed = 77
+	for sec: Dictionary in MapLayout.SECTORS:
+		for k in 12:
+			ambient.targets.append(Vector2(sec["german_x"] + r.randf_range(-45.0, 10.0), r.randf_range(sec["z0"], sec["z1"])))
+		for k in 5:
+			ambient.counter_targets.append(Vector2(sec["brit_x"] + r.randf_range(-20.0, 20.0), r.randf_range(sec["z0"], sec["z1"])))
+	add_child(ambient)
+	world.quality_changed.connect(_apply_fx_quality)
+	_apply_fx_quality(world.tier)
+
+
+func _apply_fx_quality(_tier: int) -> void:
+	var q := world.quality()
+	fx.set_capacity(int(q["fx_capacity"]))
+	fx.density = float(q["fx_density"])
+	ambient.rate = 0.6 + 0.4 * float(q["fx_density"])
+
+
 func _ground(p: Vector2, lift: float = 0.0) -> Vector3:
 	return Vector3(p.x, world.ground_y(p.x, p.y) + lift, p.y)
 
@@ -377,7 +411,7 @@ func _process(delta: float) -> void:
 	if _perf_seconds > 0.0:
 		_perf_step(delta)
 	if _stats and _frames == 30:
-		print("STATS cuerpos=%d dibujados=%d" % [bodies.body_count(), bodies.drawn_count()])
+		print("STATS cuerpos=%d dibujados=%d  humo: creadas=%d vivas=%d" % [bodies.body_count(), bodies.drawn_count(), fx.spawned_total, fx.active_count()])
 		print("STATS nivel=%d draw_calls=%d primitivas=%d" % [world.camera.level,
 			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))])
@@ -391,6 +425,7 @@ func _process(delta: float) -> void:
 		if target > comms.sim.now:
 			comms.sim.run_until(target)
 	world.camera.external_pan = joystick.value
+	ambient.active = _speed > 0 and world.camera.level > 0 and not _no_fx  # el fuego se ve en batalla y escaramuza
 	_sync_world(delta)
 	bodies.flush()
 	_wire_timer -= delta
@@ -746,6 +781,7 @@ func _refresh_level() -> void:
 	_level_label.text = Strings.t("lvl_%d" % world.camera.level)
 	props.visible = world.camera.level > 0 and not _no_props  # en el mapa solo hay símbolos
 	bodies.visible = world.camera.level > 0 and not _no_props
+	fx.visible = world.camera.level > 0 and not _no_fx
 
 
 func _refresh_card() -> void:
@@ -792,7 +828,7 @@ func _refresh_card() -> void:
 ## Después de `--`:  --script="t,order,unit,kind,channel;t,patrol_line,unit"  --simto=SEG
 ## --shot=ruta  --lang=en  --select=bn2  --front=s2  --overview=1  --level=0|1|2
 ## --drawer=reports|unit|fronts|settings  --radial=tap|comm|art|inf|log|disc  --debug=1
-## --focus=x,z,dist  --pitch=grados  --yaw=grados  --deathrate=soldados_por_segundo  --stats=1 (imprime draw calls y primitivas y sale)  --perf-run=SEGUNDOS (mide fps de la demo completa)
+## --focus=x,z,dist  --pitch=grados  --yaw=grados  --deathrate=soldados_por_segundo  --nofx=1  --fxwarm=SEGUNDOS  --burst=x,z --burstage=seg  --stats=1 (imprime draw calls y primitivas y sale)  --perf-run=SEGUNDOS (mide fps de la demo completa)
 func _parse_test_args() -> void:
 	var a := {}
 	for s in OS.get_cmdline_user_args():
@@ -839,6 +875,20 @@ func _parse_test_args() -> void:
 	if a.has("debug"):
 		hud.visible = true
 		_debug_cut.visible = true
+	if a.has("burst"):  # impacto en un punto (x,z), adelantado N segundos con --burstage (para capturas)
+		var xy: PackedStringArray = String(a["burst"]).split(",")
+		fx.shell_burst(_ground(Vector2(float(xy[0]), float(xy[1]))))
+		fx.now += float(a.get("burstage", "6"))
+	if a.has("fxwarm"):  # adelanta el bombardeo N segundos (para capturas)
+		var t := 0.0
+		ambient.active = true
+		while t < float(a["fxwarm"]):
+			ambient.step(0.05)
+			fx.now += 0.05
+			t += 0.05
+	if a.has("nofx"):
+		_no_fx = true  # para medir cuánto cuestan el humo y los fogonazos
+		fx.visible = false
 	if a.has("deathrate"):
 		death_rate = float(a["deathrate"])
 	if a.has("noprops"):

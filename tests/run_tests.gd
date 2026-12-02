@@ -19,6 +19,8 @@ func _init() -> void:
 	_failed += _suite("Interfaz", UiTests.new(), true)
 	print("\nCampo de batalla")
 	_failed += _suite("Campo de batalla", PropTests.new())
+	print("\nHumo y fogonazos")
+	_failed += _suite("Humo y fogonazos", FxTests.new())
 	print("\nCalidad")
 	_failed += _suite("Calidad", QualityTests.new())
 	print("\n%s" % ("TODO OK" if _failed == 0 else "FALLARON %d" % _failed))

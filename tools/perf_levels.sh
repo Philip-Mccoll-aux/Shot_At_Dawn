@@ -21,3 +21,5 @@ run "Batalla, puesto de mando"         --level=1 --front=hq
 run "Escaramuza, trincheras"           --level=2 --focus=1000,200,140 --pitch=34
 run "Escaramuza, baterías"             --level=2 --focus=220,-130,140 --pitch=34
 run "Batalla s1, sin objetos de campo" --level=1 --front=s1 --noprops=1
+run "Batalla s1, sin humo ni fogonazos" --level=1 --front=s1 --nofx=1
+run "Escaramuza baterías, sin humo"   --level=2 --focus=220,-130,140 --pitch=34 --nofx=1

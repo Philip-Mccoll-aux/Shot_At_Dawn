@@ -92,7 +92,9 @@ Los presupuestos están en `WorldView.LEVEL_BUDGET` y se combinan con el nivel d
 | Escaramuza, trincheras | 74 | 31,5 mil |
 | Escaramuza, baterías | 61 | 8,5 mil |
 
-Antes de este cambio la escena tenía ~35 llamadas de dibujo. **Los fps reales en la Pi 4B están por medir**:
+Con el humo y los fogonazos la vista de batalla pasa a 126 llamadas y 34 mil triángulos (+1 y +180: el coste real es
+de relleno de píxeles transparentes y no se puede medir sin la Pi). Con cuerpos, paisaje y cielo la escena sigue en
+el mismo orden. Antes de todo esto tenía ~35 llamadas de dibujo. **Los fps reales en la Pi 4B están por medir**:
 `tools/perf_levels.sh` mide la demo completa por nivel y punto de vista. En la Pi las llamadas de dibujo suelen
 pesar más que los triángulos; si hacen falta recortes, lo primero es fusionar celdas de objetos lejanos.
 
