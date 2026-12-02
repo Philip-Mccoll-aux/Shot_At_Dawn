@@ -95,6 +95,8 @@ var sim: Simulation
 var sectors: Dictionary = {}
 var plan: Dictionary = {"lift": {}, "assault": {}, "lie_out": {}, "mine": MINE_CHOICES[0], "smoke": {}, "rushes": {}, "wire_fire": {}, "routes": {}}
 var reserve_left: int = RESERVE_COMPANIES
+var craters: Array = []  # {pos: Vector2, scale} del mapa: los hombres los aprovechan al avanzar
+const CRATER_COVER := 0.8
 var mine_sector_id: StringName = &""  # sector con mina (vacío = el primero)
 var mine_done := false
 var mine_pos := Vector2.ZERO
@@ -265,8 +267,18 @@ func exposure(id: StringName, p: Vector2) -> float:
 	if u["status"] == &"holding":
 		return 0.4  # quietos en campo abierto, aprovechando los cráteres
 	if u.get("rushes", false):
-		return RUSH_EXPOSURE  # a saltos: la mayor parte del tiempo, pegados al suelo
+		return RUSH_EXPOSURE
+	if u["status"] == &"advancing" and _in_crater(p):
+		return CRATER_COVER  # a saltos: la mayor parte del tiempo, pegados al suelo
 	return 1.0
+
+
+func _in_crater(p: Vector2) -> bool:
+	for c in craters:
+		var r: float = float(c["scale"]) + 3.0
+		if p.distance_squared_to(c["pos"]) < r * r:
+			return true
+	return false
 
 
 ## ¿Cubre el humo este sector ahora?

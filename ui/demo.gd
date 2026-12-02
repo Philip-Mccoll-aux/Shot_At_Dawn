@@ -112,6 +112,7 @@ func _ready() -> void:
 	_build_world_objects()
 	_build_front_lines()
 	var layout := MapLayout.build(1916, comms, world.rect, SommeMap.layout())
+	battle.craters = layout["crater"]
 	props.build(layout, world.height, world.height_tex, world.rect)
 	props.set_range_scale(PROP_RANGE_SCALE[clampi(world.tier, 0, 2)])
 	add_child(props)

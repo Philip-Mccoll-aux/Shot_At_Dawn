@@ -616,6 +616,17 @@ func test_stretchers() -> void:
 	check(int(u["wounded"]) == 120, "no se repiten antes de un cuarto de hora")
 
 
+func test_crater_cover() -> void:
+	var b := DemoScenario.build_somme(1916)
+	var id := &"bn5"
+	b.comms.units[id]["status"] = &"advancing"
+	var p := Vector2(1200, 100)
+	var e0 := b.exposure(id, p)
+	b.craters = [{"pos": p, "scale": 5.0}]
+	check(b.exposure(id, p) < e0, "avanzando por un cráter se recibe menos fuego")
+	check(is_equal_approx(b.exposure(id, p + Vector2(200, 0)), b.exposure(id, p + Vector2(200, 0))) and b.exposure(id, p + Vector2(200, 0)) >= e0 - 0.001, "lejos del cráter, igual que antes")
+
+
 func test_route_order() -> void:
 	var b := DemoScenario.build_somme(1916)
 	var id := &"bn5"

@@ -82,3 +82,4 @@ calidad Alta; **146 y 63 k en calidad Baja**, que ahora acorta el alcance de los
 - Al capturar una trinchera, los batallones de apoyo del mismo sector que sigan en posición avanzan hacia su objetivo (`support_up`).
 - Los nombres de los cinco sectores están traducidos (Serre … Hawthorn Ridge) y las pestañas Unidad y Plan se desplazan con el dedo.
 - Visual: las secciones al ataque que reciben bajas se tiran a tierra ~14 s y luego siguen (solo cosmético, no altera la sim).
+- Los hombres aprovechan los cráteres al avanzar: exposición 0.8 dentro de uno (el demo pasa los cráteres del mapa a la sim).
