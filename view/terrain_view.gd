@@ -324,6 +324,15 @@ func _color_at(x: float, z: float, y: float, concavity: float, up: float) -> Col
 		var field: Color = [Color(0.36, 0.38, 0.20), Color(0.52, 0.47, 0.28), Color(0.31, 0.34, 0.18), Color(0.42, 0.36, 0.25), Color(0.47, 0.45, 0.26)][pick]
 		c = c.lerp(field, rear * 0.75 * (1.0 - steep * 0.6))
 	c = c.lerp(burnt, clampf((w - 0.62) * 3.0, 0.0, 0.7) * (1.0 - rear * 0.7))
+	# Barro de la zona de combate: de las trincheras británicas a las alemanas todo es fango removido por una
+	# semana de bombardeo; en las hondonadas se encharca (gris azulado, como agua turbia).
+	var fx0 := (float(front_fn.call(z)) if front_fn.is_valid() else 930.0)
+	var mudw := clampf((x - (fx0 - 130.0)) / 90.0, 0.0, 1.0) * clampf(((fx0 + 560.0) - x) / 160.0, 0.0, 1.0)
+	if mudw > 0.0:
+		var wet := Color(0.21, 0.17, 0.12).lerp(Color(0.27, 0.22, 0.16), v)
+		c = c.lerp(wet, mudw * (0.7 - steep * 0.3))
+		var pool := clampf(concavity * 0.9 - 0.12, 0.0, 1.0) * mudw
+		c = c.lerp(Color(0.26, 0.28, 0.29), pool * 0.7)
 	var ao := clampf(1.0 + concavity * 0.12, 0.62, 1.12)
 	var lum := (c.r + c.g + c.b) / 3.0
 	c = Color(lerpf(lum, c.r, 0.85), lerpf(lum, c.g, 0.85), lerpf(lum, c.b, 0.85))  # un poco menos saturado

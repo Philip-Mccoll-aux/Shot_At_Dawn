@@ -31,6 +31,7 @@ func run() -> int:
 	test_after_action()
 	test_plan_and_orders_d()
 	test_routes_and_gaps()
+	test_stretchers()
 	completed = true
 	return failed
 
@@ -592,3 +593,22 @@ func _run_with_routes(pts: Array[Vector2]) -> int:
 	b.comms.command(&"plan_route", {"unit": &"bn5", "points": pts})
 	b.sim.run_until(Battle.ZERO_HOUR + 2400)
 	return b.state_digest()
+
+
+func test_stretchers() -> void:
+	var b := DemoScenario.build_somme(1916)
+	var id := &"bn5"
+	var u: Dictionary = b.comms.units[id]
+	b.comms.command(&"order", {"unit": id, "kind": &"stretchers", "channel": &"wire"})
+	b.sim.run_until(60)
+	var failed := b.comms.inbox.filter(func(r: Dictionary) -> bool: return r["kind"] == &"stretchers_failed")
+	check(failed.size() >= 1, "sin heridos, los camilleros avisan de que no hay nada que hacer")
+	u["wounded"] = 120
+	u["morale"] = 40.0
+	b.comms.command(&"order", {"unit": id, "kind": &"stretchers", "channel": &"wire"})
+	b.sim.run_until(180)
+	check(int(u["wounded"]) == 0 and float(u["morale"]) > 60.0 and int(u["strength"]) < 800, "los camilleros evacuan a los heridos, suben la moral y tienen alguna baja")
+	u["wounded"] = 120
+	b.comms.command(&"order", {"unit": id, "kind": &"stretchers", "channel": &"wire"})
+	b.sim.run_until(300)
+	check(int(u["wounded"]) == 120, "no se repiten antes de un cuarto de hora")

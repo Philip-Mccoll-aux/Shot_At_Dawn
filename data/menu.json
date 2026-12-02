@@ -198,6 +198,18 @@
           "enabled": true
         },
         {
+          "id": "stretchers",
+          "label": {
+            "es": "Camilleros",
+            "en": "Stretcher-bearers"
+          },
+          "action": {
+            "command": "order",
+            "kind": "stretchers"
+          },
+          "enabled": true
+        },
+        {
           "id": "ammo",
           "label": {
             "es": "Munición",

@@ -83,6 +83,12 @@ const GAP_HALF := 14.0  # m a cada lado del centro de un hueco en la alambrada
 const GAP_WIRE := 0.3  # por un hueco, la alambrada frena un 30 % de lo normal
 const GAP_SEEK_FROM := 330.0  # a esta distancia de la trinchera alemana empiezan a buscar un hueco
 const ROUTE_MAX := 8
+const WOUNDED_SHARE := 0.55  # parte de las bajas que son heridos que se pueden evacuar
+const STRETCHER_MIN := 25  # menos heridos que esto no merece la pena sacar camilleros
+const STRETCHER_MORALE := 0.3  # moral que se gana por herido evacuado (máx. STRETCHER_CAP)
+const STRETCHER_CAP := 25.0
+const STRETCHER_COOLDOWN := 900
+const STRETCHER_LOSS := 0.02  # los camilleros también caen: parte de los evacuados
 
 var comms: Comms
 var sim: Simulation
@@ -128,6 +134,7 @@ func _init(comms_: Comms) -> void:
 	comms.order_handlers[&"rushes"] = _order_rushes
 	comms.order_handlers[&"consolidate"] = _order_consolidate
 	comms.order_handlers[&"bombers"] = _order_bombers
+	comms.order_handlers[&"stretchers"] = _order_stretchers
 	sim.on(&"reinforce_arrive", _on_reinforce_arrive)
 
 
@@ -160,6 +167,8 @@ func start() -> void:
 		u["rushes"] = false
 		u["consolidating_at"] = -1
 		u["bombers_at"] = -100000
+		u["wounded"] = 0
+		u["stretchers_at"] = -100000
 		u["pigeons"] = PIGEONS
 		u["flares"] = FLARES
 		if comms.is_friendly(id) and not plan["assault"].has(id):
@@ -489,6 +498,23 @@ func _order_bombers(id: StringName) -> bool:
 	u["strength"] = int(u["strength"]) - BOMBERS_MEN
 	events.append({"t": sim.now, "kind": &"bombers", "unit": id, "pos": p, "sector": s["id"]})
 	_assault(s["id"], id, BOMBERS_BONUS)
+	return true
+
+
+## Camilleros: sacan a los heridos del campo. Suben la moral (ver a los heridos gritar desgasta), pero solo si
+## el batallón está quieto o clavado y hay bastantes que evacuar; ellos también tienen bajas.
+func _order_stretchers(id: StringName) -> bool:
+	var u: Dictionary = comms.units[id]
+	var w := int(u.get("wounded", 0))
+	if w < STRETCHER_MIN or u["status"] == &"advancing" or u.get("routed", false) \
+			or sim.now - int(u.get("stretchers_at", -100000)) < STRETCHER_COOLDOWN:
+		comms.report(id, &"stretchers_failed")
+		return true
+	u["stretchers_at"] = sim.now
+	u["morale"] = minf(100.0, float(u["morale"]) + minf(STRETCHER_CAP, float(w) * STRETCHER_MORALE))
+	u["strength"] = maxi(0, int(u["strength"]) - int(ceil(float(w) * STRETCHER_LOSS)))
+	u["wounded"] = 0
+	comms.report(id, &"stretchers", {"n": w})
 	return true
 
 
@@ -848,6 +874,7 @@ func _apply(losses: Dictionary, under_fire: Dictionary) -> void:
 		var n := mini(_rand_round(float(losses[id])), before)
 		u["strength"] = before - n
 		u["loss_acc"] = int(u["loss_acc"]) + n
+		u["wounded"] = int(u.get("wounded", 0)) + int(round(float(n) * WOUNDED_SHARE))
 		u["morale"] = maxf(0.0, float(u["morale"]) - float(n) / float(before) * 180.0)
 	for id in comms.units:
 		var u: Dictionary = comms.units[id]
