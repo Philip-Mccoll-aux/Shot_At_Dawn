@@ -289,7 +289,7 @@ func _run() -> void:
 	# La hora cero: aviso, plan bloqueado, y la batalla deja cuerpos (solo se dibujan los que se ven)
 	demo.death_rate = 4000.0
 	var alive0: Dictionary = demo._shown_alive.duplicate()
-	var bodies0: int = demo.bodies.body_count() - demo.messengers.bodies_added  # los de la barrera de antes (los que aún caían se cuentan en alive0)
+	var bodies0: int = demo.bodies.body_count() - demo.messengers.bodies_added + demo.dying.active_count()  # los de la barrera de antes (los que aún caían se cuentan en alive0)
 	demo.comms.sim.run_until(Battle.ZERO_HOUR + 1800)
 	demo._clock = float(demo.comms.sim.now)
 	for k in 12:
@@ -315,7 +315,7 @@ func _run() -> void:
 		expected_bodies += int(ceil(alive0[id])) - int(ceil(demo._shown_alive[id]))
 	check(shown_ok and expected_bodies > 0, "los soldados dibujados siguen las bajas de la sim (%d caídos)" % expected_bodies)
 	var from_battle: int = demo.bodies.body_count() - demo.messengers.bodies_added - bodies0
-	check(from_battle == expected_bodies, "cada soldado caído deja un cuerpo (%d de %d; más %d corredores caídos)" % [from_battle, expected_bodies, demo.messengers.bodies_added])
+	check(from_battle + demo.dying.active_count() == expected_bodies, "cada soldado caído deja un cuerpo, o agoniza todavía (%d + %d de %d; más %d corredores caídos)" % [from_battle, demo.dying.active_count(), expected_bodies, demo.messengers.bodies_added])
 	var in_view := 0
 	for b: Dictionary in demo.bodies._order:
 		if demo.comms.point_visible(b["pos"]):

@@ -14,6 +14,7 @@ var joystick := VirtualJoystick.new()
 var tray := ReportTray.new()
 var props := PropsView.new()
 var bodies := BodiesView.new()
+var dying := DyingView.new()
 var fx := FxView.new()
 var fire := BattleFire.new()
 var audio := BattleAudio.new()
@@ -78,6 +79,7 @@ var _no_fx := false  # solo para medir
 var death_rate: float = 30.0
 var _shown_alive: Dictionary = {}  # id -> soldados dibujados (fraccionario: caen de a poco)
 var _ragged: Dictionary = {}  # id -> 0..1, cuánto se desordenó la ola al avanzar
+var _crouch_cur: Dictionary = {}  # id -> agachado suavizado
 var _move_dir: Dictionary = {}  # id -> última dirección de avance
 const WAVE_COLUMNS := 50  # hombres por ola (cada soldado dibujado son 4)
 const WAVE_SPACING := 3.2  # metros entre soldados de una ola
@@ -105,6 +107,9 @@ func _ready() -> void:
 	bodies.setup(world.height, world.height_tex, world.rect)
 	bodies.visible_filter = func(p: Vector2) -> bool: return comms.point_visible(p)
 	add_child(bodies)
+	dying.setup(world.height)
+	dying.on_settled = func(side: StringName, p: Vector2, yaw: float) -> void: bodies.add_body(side, p, yaw)
+	add_child(dying)
 	messengers.comms = comms
 	messengers.bodies = bodies
 	messengers.visible_filter = func(p: Vector2) -> bool: return comms.point_visible(p)
@@ -787,6 +792,7 @@ func _perf_step(delta: float) -> void:
 
 
 func _sync_world(delta: float) -> void:
+	dying.tick(delta)
 	var cam_scale := clampf(world.camera.distance / 450.0, 0.6, 6.0)
 	var map_mode := world.camera.level == 0
 	for id in _view:
@@ -807,7 +813,12 @@ func _sync_world(delta: float) -> void:
 			var at: Vector2 = comms.position_of(id, _clock)
 			for i in range(int(ceil(now_shown)), int(ceil(old))):
 				var off := CrowdView.lag_offset(form, i, world.height.height_at)
-				bodies.add_body(u.get("side", &"british"), at + off, _body_rng.randf_range(0.0, TAU))
+				var side: StringName = u.get("side", &"british")
+				var fell_at := at + off
+				if world.camera.level > 0 and comms.point_visible(fell_at) and fell_at.distance_to(Vector2(world.camera.focus.x, world.camera.focus.z)) < 700.0:
+					dying.spawn(side, fell_at, Vector2.LEFT if side == &"british" else Vector2.RIGHT)  # agonizan, y luego quedan
+				else:
+					bodies.add_body(side, fell_at, _body_rng.randf_range(0.0, TAU))
 		_shown_alive[id] = now_shown
 		if seen:
 			var p := comms.position_of(id, _clock)
@@ -815,6 +826,7 @@ func _sync_world(delta: float) -> void:
 			CrowdView.set_alive(form, int(ceil(now_shown)))
 			var walking: bool = u["status"] == &"advancing" or u["status"] == &"retreating"
 			CrowdView.set_walking(form, walking)
+			CrowdView.set_gait(form, 1.0 if (u["status"] == &"advancing" and friendly and not u.get("rushes", false)) else 0.0)
 			if friendly:
 				_update_ragged(id, form, p, walking, delta)
 			var down := 0.0
@@ -822,7 +834,10 @@ func _sync_world(delta: float) -> void:
 				down = 1.0  # pegados al suelo
 			elif not friendly and not u.get("routed", false):
 				down = 0.55  # asomando del parapeto
-			CrowdView.set_crouch(form, down)
+			var cur_c: float = _crouch_cur.get(id, 0.0)
+			cur_c = move_toward(cur_c, down, delta * 1.6)
+			_crouch_cur[id] = cur_c
+			CrowdView.set_crouch(form, cur_c)
 		var tag: Label3D = v["tag"]
 		tag.visible = seen and not map_mode and int(u["strength"]) > 0
 		if tag.visible:
@@ -1424,6 +1439,7 @@ func _refresh_level() -> void:
 	_level_label.text = Strings.t("lvl_%d" % world.camera.level)
 	props.visible = world.camera.level > 0 and not _no_props  # en el mapa solo hay símbolos
 	bodies.visible = world.camera.level > 0 and not _no_props
+	dying.visible = bodies.visible
 	fx.visible = world.camera.level > 0 and not _no_fx
 	messengers.visible = world.camera.level > 0
 

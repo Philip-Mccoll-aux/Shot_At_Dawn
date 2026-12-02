@@ -253,6 +253,13 @@ static func lag_offset(form: Node3D, i: int, height_fn: Callable) -> Vector2:
 	return slot - dir * lag + Vector2(-dir.y, dir.x) * sway
 
 
+## Cómo andan: `lean` 0 = al paso, 1 = cargando (inclinados, más rápido).
+static func set_gait(form: Node3D, lean: float) -> void:
+	for c in form.get_children():
+		if c.name == "lod0" or c.name == "lod1":
+			((c as MultiMeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("lean", lean)
+
+
 static func set_walking(form: Node3D, walking: bool) -> void:
 	for c in form.get_children():
 		if c.name == "lod0" or c.name == "lod1":
