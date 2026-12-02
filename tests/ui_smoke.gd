@@ -104,6 +104,23 @@ func _run() -> void:
 	demo.world.set_quality(demo.world.tier)
 	check(demo.world.has_node("Border"), "hay una línea que marca el límite de la zona de operaciones")
 
+	# Los soldados caen de a poco y dejan cuerpos; solo se dibujan los que el jugador puede ver
+	demo.death_rate = 2000.0
+	var t_hits := maxi(demo.comms.sim.now, 3100)  # bn2 pierde 200 hombres a los 2400 s y bn1 60 a los 3000 s
+	demo.comms.sim.run_until(t_hits)
+	demo._clock = float(t_hits)
+	for k in 12:
+		await process_frame
+	var expected_bodies: int = (200 + 60) / demo.world.crowd.men_per_soldier
+	check(demo.bodies.body_count() == expected_bodies, "las bajas de la sim dejan un cuerpo por soldado caído (%d de %d)" % [demo.bodies.body_count(), expected_bodies])
+	var in_view := 0
+	for b: Dictionary in demo.bodies._order:
+		if demo.comms.hq_pos.distance_to(b["pos"]) <= Comms.VISION_RADIUS:
+			in_view += 1
+	check(demo.bodies.drawn_count() == in_view and in_view < expected_bodies,
+		"solo se dibujan los cuerpos a la vista (%d de %d): la unidad que el jugador no ve no delata su suerte" % [demo.bodies.drawn_count(), expected_bodies])
+	check(demo.bodies.drawn_count() <= 60 / demo.world.crowd.men_per_soldier, "ningún cuerpo de la unidad que cayó fuera de la vista se dibuja")
+
 	# Cajones laterales
 	demo.drawer.open("reports")
 	check(demo.drawer.active() == "reports", "tocar «Reportes» abre su cajón")

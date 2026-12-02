@@ -22,6 +22,7 @@ func run() -> int:
 	test_props_view()
 	test_terrain_tricks()
 	test_surround_and_sky()
+	test_bodies()
 	completed = true
 	return failed
 
@@ -303,3 +304,96 @@ func test_surround_and_sky() -> void:
 	check(on_edge >= 15 and exact, "a lo largo del borde hay un vértice cada ~125 m con la altura real (%d)" % on_edge)
 	check(_digest({"m": v}) == _digest({"m": tv.make_surround(h, rect).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]}), "el paisaje es determinista")
 	tv.free()
+
+
+func test_bodies() -> void:
+	# Modelos
+	var ok := true
+	var info: Array[String] = []
+	for side in ["british", "german"]:
+		var m0 := AssetRegistry.get_mesh("%s_fallen" % side, 0)
+		var m1 := AssetRegistry.get_mesh("%s_fallen" % side, 1)
+		var t0 := AssetRegistry.triangles(m0)
+		var t1 := AssetRegistry.triangles(m1)
+		var bb := m0.get_aabb()
+		if t0 > 140 or t1 > 40 or t1 >= t0 or bb.size.z < 1.6 or bb.size.z > 2.3 or bb.size.y > 0.45 or bb.size.x > 1.4:
+			ok = false
+			info.append("%s %d/%d %s" % [side, t0, t1, str(bb.size)])
+		var arr: Array = (m0 as ArrayMesh).surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		for i in range(0, v.size(), 3):
+			if (v[i + 1] - v[i]).cross(v[i + 2] - v[i]).dot(n[i]) >= 0.0:
+				ok = false
+	check(ok, "los caídos: tumbados (~1,9 m de largo, <45 cm de alto), dentro de presupuesto y con caras coherentes %s" % (str(info) if not info.is_empty() else ""))
+	var cb := AssetRegistry.get_mesh("british_fallen", 0).surface_get_arrays(0)[Mesh.ARRAY_COLOR] as PackedColorArray
+	var cg := AssetRegistry.get_mesh("german_fallen", 0).surface_get_arrays(0)[Mesh.ARRAY_COLOR] as PackedColorArray
+	var mean := func(cols: PackedColorArray) -> Color:
+		var r := 0.0
+		var g := 0.0
+		var b := 0.0
+		for c in cols:
+			var q := c.linear_to_srgb()
+			r += q.r
+			g += q.g
+			b += q.b
+		return Color(r / cols.size(), g / cols.size(), b / cols.size())
+	var mb: Color = mean.call(cb)
+	var mg: Color = mean.call(cg)
+	check(absf(mb.r - mg.r) + absf(mb.g - mg.g) + absf(mb.b - mg.b) > 0.08, "los caídos de cada bando se distinguen por color")
+
+	# Puestos de la formación y caída gradual
+	var crowd := CrowdView.new()
+	crowd.setup(ImageTexture.create_from_image(Image.create(2, 2, false, Image.FORMAT_RH)), Rect2(0, 0, 100, 100))
+	var form := crowd.add_formation(24, 2.0, 6, Color.WHITE, false)
+	var slots := form.get_meta("slots") as PackedVector3Array
+	var uniq := {}
+	var inside := true
+	for sl in slots:
+		uniq[Vector2(snappedf(sl.x, 0.001), snappedf(sl.z, 0.001))] = true
+		if absf(sl.z) > 6.0 * 2.0 or sl.x > 1.5 or sl.x < -24.0 / 6.0 * 2.0 * 1.4 - 2.0:
+			inside = false
+	check(slots.size() == 24 and uniq.size() == 24 and inside, "cada soldado tiene su puesto propio dentro de la huella de la formación (%d puestos)" % slots.size())
+	check(CrowdView.slot_offset(form, 5) == slots[5], "`slot_offset` devuelve el puesto pedido")
+	var shown := 200.0
+	shown = CrowdView.step_alive(shown, 150, 30.0, 0.5)
+	check(is_equal_approx(shown, 185.0), "caída gradual: 30 soldados por segundo (en 0,5 s, de 200 a %.0f)" % shown)
+	check(CrowdView.step_alive(152.0, 150, 30.0, 1.0) == 150.0, "la caída no se pasa del objetivo")
+	check(CrowdView.step_alive(100.0, 150, 30.0, 1.0) == 130.0 and CrowdView.step_alive(140.0, 150, 30.0, 1.0) == 150.0, "los refuerzos también llegan de a poco y sin pasarse")
+	form.free()
+	crowd.free()
+
+	# Vista de cuerpos
+	var bv := BodiesView.new()
+	bv.setup(TerrainHeight.new(1916), ImageTexture.create_from_image(Image.create(2, 2, false, Image.FORMAT_RH)), DemoScenario.WORLD_RECT)
+	for i in 6:
+		bv.add_body(&"british", Vector2(100 + i * 3, 50), float(i))
+	for i in 4:
+		bv.add_body(&"german", Vector2(700 + i * 3, 60), float(i))
+	check(bv.body_count() == 10 and bv.dirty_cells() == 2, "10 cuerpos en dos celdas pendientes de dibujar (%d celdas)" % bv.dirty_cells())
+	bv.flush(1)
+	check(bv.dirty_cells() == 1, "la reconstrucción se reparte: una celda por llamada si así se pide")
+	bv.flush()
+	check(bv.dirty_cells() == 0 and bv.drawn_count() == 10, "tras reconstruir se dibujan los 10")
+	var unlimited := 0
+	for c in bv.get_children():
+		if (c as MultiMeshInstance3D).visibility_range_end <= 0.0:
+			unlimited += 1
+	check(unlimited == 0, "ningún cuerpo ni mancha se dibuja hasta el infinito")
+	# Niebla de guerra: solo se dibujan los que están a la vista
+	bv.visible_filter = func(p: Vector2) -> bool: return p.x < 400.0
+	for c: Vector2i in bv._by_cell.keys():
+		bv._dirty[c] = true
+	bv.flush(10)
+	check(bv.body_count() == 10 and bv.drawn_count() == 6, "con un filtro de visibilidad existen 10 cuerpos pero solo se dibujan los 6 visibles")
+	# Límite
+	var cap := BodiesView.new()
+	for i in BodiesView.MAX_BODIES + 40:
+		cap.add_body(&"british", Vector2(10.0 + float(i % 50), float(i / 50)), 0.0)
+	var first_gone := true
+	for b: Dictionary in cap._order:
+		if (b["pos"] as Vector2) == Vector2(10.0, 0.0):
+			first_gone = false
+	check(cap.body_count() == BodiesView.MAX_BODIES and first_gone, "al pasar del límite se olvidan los cuerpos más antiguos (%d)" % cap.body_count())
+	cap.free()
+	bv.free()

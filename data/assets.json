@@ -102,5 +102,21 @@
     ],
     "fallback": "crates",
     "notes": "LOD0 <= 50 tris, LOD1 <= 50 tris."
+  },
+  "british_fallen": {
+    "lods": [
+      "procedural:british_fallen",
+      "procedural:british_fallen"
+    ],
+    "fallback": "british_fallen",
+    "notes": "Soldado caído. LOD0 <= 140 tris, LOD1 <= 40 tris."
+  },
+  "german_fallen": {
+    "lods": [
+      "procedural:german_fallen",
+      "procedural:german_fallen"
+    ],
+    "fallback": "german_fallen",
+    "notes": "Soldado caído. LOD0 <= 140 tris, LOD1 <= 40 tris."
   }
 }

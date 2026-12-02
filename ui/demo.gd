@@ -12,6 +12,7 @@ var hud := PerfHud.new()
 var joystick := VirtualJoystick.new()
 var tray := ReportTray.new()
 var props := PropsView.new()
+var bodies := BodiesView.new()
 var radial := RadialMenu.new()
 var drawer := SideDrawer.new()
 
@@ -43,6 +44,10 @@ var _frames: int = 0
 var _ready_done := false
 var _stats := false
 var _no_props := false  # solo para medir
+## Soldados por segundo (tiempo real) con que caen los de una unidad que sufre bajas.
+var death_rate: float = 30.0
+var _shown_alive: Dictionary = {}  # id -> soldados dibujados (fraccionario: caen de a poco)
+var _body_rng := RandomNumberGenerator.new()  # cosmético: no es el azar de la simulación
 var _perf_seconds: float = 0.0
 var _perf_start_ms: int = 0
 var _perf_samples: Array[float] = []
@@ -59,6 +64,10 @@ func _ready() -> void:
 	_build_world_objects()
 	props.build(MapLayout.build(1916, comms, world.rect), world.height, world.height_tex, world.rect)
 	add_child(props)
+	bodies.setup(world.height, world.height_tex, world.rect)
+	bodies.visible_filter = func(p: Vector2) -> bool: return comms.hq_pos.distance_to(p) <= Comms.VISION_RADIUS
+	add_child(bodies)
+	_body_rng.seed = 1916
 	hud.corner = PerfHud.HudCorner.BOTTOM_CENTER
 	add_child(hud)
 	hud.visible = false
@@ -228,6 +237,7 @@ func _build_world_objects() -> void:
 		var u: Dictionary = comms.units[id]
 		var form := world.crowd.add_formation(
 			int(u["start_strength"]) / world.crowd.men_per_soldier, 2.2, 25, Color.WHITE, false)
+		_shown_alive[id] = float(int(u["start_strength"]) / world.crowd.men_per_soldier)
 		var marker := _make_marker()
 		add_child(marker["root"])
 		var spark := MeshInstance3D.new()
@@ -367,6 +377,7 @@ func _process(delta: float) -> void:
 	if _perf_seconds > 0.0:
 		_perf_step(delta)
 	if _stats and _frames == 30:
+		print("STATS cuerpos=%d dibujados=%d" % [bodies.body_count(), bodies.drawn_count()])
 		print("STATS nivel=%d draw_calls=%d primitivas=%d" % [world.camera.level,
 			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))])
@@ -380,7 +391,8 @@ func _process(delta: float) -> void:
 		if target > comms.sim.now:
 			comms.sim.run_until(target)
 	world.camera.external_pan = joystick.value
-	_sync_world()
+	_sync_world(delta)
+	bodies.flush()
 	_wire_timer -= delta
 	if _wire_timer <= 0.0:
 		_wire_timer = 0.5
@@ -418,7 +430,7 @@ func _perf_step(delta: float) -> void:
 	get_tree().quit()
 
 
-func _sync_world() -> void:
+func _sync_world(delta: float) -> void:
 	var cam_scale := clampf(world.camera.distance / 450.0, 0.6, 6.0)
 	var map_mode := world.camera.level == 0
 	for id in _view:
@@ -427,10 +439,21 @@ func _sync_world() -> void:
 		var seen := comms.is_visible(id)
 		var form: Node3D = v["form"]
 		form.visible = seen and not map_mode
+		# Los soldados caen de a poco y cada uno deja un cuerpo donde estaba (se calcula con la verdad de la
+		# sim, vea o no el jugador a la unidad; lo que se dibuja lo decide el filtro de visibilidad).
+		var target := int(u["strength"]) / world.crowd.men_per_soldier
+		var old: float = _shown_alive[id]
+		var now_shown := CrowdView.step_alive(old, target, death_rate, delta)
+		if int(ceil(now_shown)) < int(ceil(old)):
+			var at: Vector2 = comms.position_of(id, _clock)
+			for i in range(int(ceil(now_shown)), int(ceil(old))):
+				var off := CrowdView.slot_offset(form, i)
+				bodies.add_body(u.get("side", &"british"), at + Vector2(off.x, off.z), _body_rng.randf_range(0.0, TAU))
+		_shown_alive[id] = now_shown
 		if seen:
 			var p := comms.position_of(id, _clock)
 			form.position = Vector3(p.x, 0, p.y)
-			CrowdView.set_alive(form, int(u["strength"]) / world.crowd.men_per_soldier)
+			CrowdView.set_alive(form, int(ceil(now_shown)))
 			CrowdView.set_walking(form, u["status"] == &"advancing" or u["status"] == &"retreating")
 		var marker: Node3D = v["marker"]
 		# En el nivel de mapa todas las unidades son símbolos; si no, solo las que no están a la vista.
@@ -722,6 +745,7 @@ func _refresh_all() -> void:
 func _refresh_level() -> void:
 	_level_label.text = Strings.t("lvl_%d" % world.camera.level)
 	props.visible = world.camera.level > 0 and not _no_props  # en el mapa solo hay símbolos
+	bodies.visible = world.camera.level > 0 and not _no_props
 
 
 func _refresh_card() -> void:
@@ -768,7 +792,7 @@ func _refresh_card() -> void:
 ## Después de `--`:  --script="t,order,unit,kind,channel;t,patrol_line,unit"  --simto=SEG
 ## --shot=ruta  --lang=en  --select=bn2  --front=s2  --overview=1  --level=0|1|2
 ## --drawer=reports|unit|fronts|settings  --radial=tap|comm|art|inf|log|disc  --debug=1
-## --focus=x,z,dist  --pitch=grados  --yaw=grados  --stats=1 (imprime draw calls y primitivas y sale)  --perf-run=SEGUNDOS (mide fps de la demo completa)
+## --focus=x,z,dist  --pitch=grados  --yaw=grados  --deathrate=soldados_por_segundo  --stats=1 (imprime draw calls y primitivas y sale)  --perf-run=SEGUNDOS (mide fps de la demo completa)
 func _parse_test_args() -> void:
 	var a := {}
 	for s in OS.get_cmdline_user_args():
@@ -815,6 +839,8 @@ func _parse_test_args() -> void:
 	if a.has("debug"):
 		hud.visible = true
 		_debug_cut.visible = true
+	if a.has("deathrate"):
+		death_rate = float(a["deathrate"])
 	if a.has("noprops"):
 		_no_props = true  # para medir cuánto cuestan los objetos del campo
 		props.visible = false

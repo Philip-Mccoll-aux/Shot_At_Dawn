@@ -53,6 +53,22 @@ Las trincheras no excavan el terreno: son un pasillo entre dos taludes sobre la 
 una rejilla de ~8 m y no resolvería una zanja. Los cráteres tampoco son geometría: son manchas sobre el suelo
 (`ground_decal.gdshader`) con un disco de cinco anillos (centro de barro, pared húmeda, labio claro).
 
+## Soldados caídos
+
+`british_fallen` / `german_fallen`: tumbados boca arriba con los brazos abiertos, casco y fusil a su lado
+(134 triángulos de cerca, 38 de lejos). Cuando una unidad pierde hombres, **los soldados dibujados caen de a
+poco** (30 por segundo de tiempo real, no de golpe) y cada uno deja un cuerpo con su mancha oscura en el sitio
+donde estaba (`BodiesView`). Los cuerpos persisten (hasta 1500; luego se olvidan los más antiguos) y se agrupan en
+celdas de 250 m, igual que los objetos del campo.
+
+**Niebla de guerra:** los cuerpos se calculan con la verdad de la simulación, pero solo se DIBUJAN los que están
+dentro del alcance de la vista del jugador. Una unidad masacrada fuera de su vista no delata su suerte con un
+campo de cadáveres; si el jugador llega a mirar ese lugar, los verá.
+
+Límite conocido: los cuerpos son cosméticos (posiciones tomadas de los puestos de la formación en el momento de
+caer); no se guardan con la partida. Cuando haya combate de verdad (Iteración 4) deberán salir de los eventos de
+la simulación para poder guardarse y reproducirse.
+
 ## Trucos de arte (todos gratis o casi en ejecución)
 
 - **Oclusión pintada en los vértices** (`LowPoly.ao_min/ao_height`): la base de cada modelo se oscurece y la parte

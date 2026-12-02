@@ -136,3 +136,30 @@ static func far(side: String) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## Soldado caído, tumbado boca arriba a lo largo de Z (cabeza hacia -Z). 134 triángulos de cerca, 36 de lejos.
+static func fallen(side: String, lod: int) -> ArrayMesh:
+	var german := side == "german"
+	var body: Color = FELDGRAU if german else KHAKI
+	var legs: Color = FELDGRAU_DARK if german else KHAKI_DARK
+	var boots: Color = BLACK_BOOT if german else BOOT
+	var helmet: Color = STAHLHELM if german else HELMET
+	var m := LowPoly.new()
+	m.ao_height = 0.25
+	m.ao_min = 0.6
+	if lod == 0:
+		m.add_box(Vector3(0, 0.11, -0.34), Vector3(0.40, 0.22, 0.64), body, Basis.IDENTITY, 0.95)  # tronco
+		for sd in [-1.0, 1.0]:
+			m.add_box(Vector3(sd * 0.12, 0.07, 0.38), Vector3(0.15, 0.14, 0.80), legs, Basis(Vector3.UP, sd * 0.1))  # piernas
+			m.add_box(Vector3(sd * 0.14, 0.06, 0.88), Vector3(0.14, 0.12, 0.26), boots)  # botas
+			m.add_box(Vector3(sd * 0.30, 0.06, -0.45), Vector3(0.09, 0.09, 0.50), body, Basis(Vector3.UP, -sd * 0.6))  # brazos abiertos
+			m.add_box(Vector3(sd * 0.47, 0.05, -0.68), Vector3(0.08, 0.07, 0.09), SKIN)  # manos
+		m.add_box(Vector3(0, 0.09, -0.82), Vector3(0.17, 0.17, 0.20), SKIN)  # cabeza
+		m.add_frustum(Vector3(0, 0.15, -0.82), 0.20, 0.10, 0.08, 8, helmet)  # casco
+		m.add_box(Vector3(0.52, 0.04, -0.05), Vector3(0.05, 0.06, 1.15), WOOD, Basis(Vector3.UP, 0.1))  # fusil a su lado
+	else:
+		m.add_box(Vector3(0, 0.1, -0.2), Vector3(0.40, 0.2, 1.1), body)
+		m.add_box(Vector3(0, 0.07, 0.62), Vector3(0.30, 0.14, 0.9), legs)
+		m.add_frustum(Vector3(0, 0.0, -0.82), 0.17, 0.10, 0.2, 6, helmet)
+	return m.build()

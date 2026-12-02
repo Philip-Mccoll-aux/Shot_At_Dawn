@@ -49,6 +49,8 @@ static func _load() -> void:
 
 
 static func _procedural(name: String, lod: int) -> Mesh:
+	if name == "british_fallen" or name == "german_fallen":
+		return SoldierModels.fallen(name.replace("_fallen", ""), mini(lod, 1))
 	var is_soldier := name == "british" or name == "german"
 	if lod >= 2:
 		if is_soldier:

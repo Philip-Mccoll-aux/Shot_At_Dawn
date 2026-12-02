@@ -85,6 +85,11 @@ func add_formation(count: int, spacing: float, columns: int, tint: Color, walkin
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.name = "lod%d" % lod
 		form.add_child(mmi)
+	var slot_pos := PackedVector3Array()
+	for t in transforms:
+		slot_pos.append(t.origin)
+	form.set_meta("slots", slot_pos)  # dónde está cada soldado respecto de la formación (para los caídos)
+	form.set_meta("alive", count)
 	form.add_child(_make_shadow(transforms, count))
 	_apply_ranges(form)
 	add_child(form)
@@ -182,7 +187,21 @@ func set_blob_shadows(on: bool) -> void:
 			(sh as Node3D).visible = on
 
 
+## Posición local (respecto del nodo de la formación) del soldado `i`.
+static func slot_offset(form: Node3D, i: int) -> Vector3:
+	return (form.get_meta("slots") as PackedVector3Array)[i]
+
+
+## Acerca `shown` a `target` a `rate` soldados por segundo. Los soldados caen de a poco, no de golpe.
+static func step_alive(shown: float, target: int, rate: float, delta: float) -> float:
+	var t := float(target)
+	if shown > t:
+		return maxf(t, shown - rate * delta)
+	return minf(t, shown + rate * delta)
+
+
 static func set_alive(form: Node3D, alive: int) -> void:
+	form.set_meta("alive", alive)
 	for c in form.get_children():
 		var mmi := c as MultiMeshInstance3D
 		mmi.multimesh.visible_instance_count = clampi(alive, 0, mmi.multimesh.instance_count)
