@@ -13,7 +13,6 @@ var comms: Comms
 var _header := Button.new()
 var _scroll := ScrollContainer.new()
 var _box := VBoxContainer.new()
-var _collapsed := false
 var _seen_important: int = 0
 var _last_size: int = -1
 
@@ -55,11 +54,9 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
 	add_child(v)
-	_header.custom_minimum_size = Vector2(0, 56)
-	_header.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_header.pressed.connect(_toggle)
+	_header.visible = false  # la pestaña del cajón lateral hace de cabecera
 	v.add_child(_header)
-	_scroll.custom_minimum_size = Vector2(430, 220)
+	_scroll.custom_minimum_size = Vector2(440, 330)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_box)
@@ -67,16 +64,10 @@ func _ready() -> void:
 	refresh(true)
 
 
-func _toggle() -> void:
-	_collapsed = not _collapsed
-	if not _collapsed:
+## El jugador abrió la bandeja: lo que había queda como visto.
+func mark_seen() -> void:
+	if comms != null:
 		_seen_important = important_count(comms.inbox)
-	_scroll.visible = not _collapsed
-	refresh(true)
-
-
-func is_collapsed() -> bool:
-	return _collapsed
 
 
 func unread() -> int:
@@ -90,11 +81,6 @@ func refresh(force: bool = false) -> void:
 	if not force and comms.inbox.size() == _last_size:
 		return
 	_last_size = comms.inbox.size()
-	if not _collapsed:
-		_seen_important = important_count(comms.inbox)
-	var badge := unread()
-	_header.text = ("%s %s" % ["▸" if _collapsed else "▾", Strings.t("tray")]) + (
-		("  (%s)" % (Strings.t("tray_new") % badge)) if badge > 0 else "")
 	for c in _box.get_children():
 		c.queue_free()
 	var rows := group(comms.inbox)

@@ -19,6 +19,21 @@ func check(cond: bool, name: String) -> void:
 		_failed += 1
 
 
+func _touch(index: int, pressed: bool, pos: Vector2) -> InputEventScreenTouch:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.pressed = pressed
+	e.position = pos
+	return e
+
+
+func _drag(index: int, pos: Vector2) -> InputEventScreenDrag:
+	var e := InputEventScreenDrag.new()
+	e.index = index
+	e.position = pos
+	return e
+
+
 func _run() -> void:
 	var demo: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(demo)
@@ -27,29 +42,56 @@ func _run() -> void:
 	var cam: RtsCamera = demo.world.camera
 	check(demo.comms.units.size() == 2 and cam != null, "la demo arma el mundo y las unidades")
 
-	# Menú: abrir categoría, ejecutar una orden, el menú se cierra
-	demo.open_category("inf")
-	check(demo._menu_panel.visible, "tocar «Infantería» abre su panel")
-	var advance := {}
-	for c: Dictionary in OrderMenu.categories():
-		for it: Dictionary in c["items"]:
-			if it["id"] == "advance":
-				advance = it
+	# Menú radial (modo toque): Infantería -> Avanzar
 	demo.select_unit(&"bn1")
-	check(demo.perform_item(advance) and demo.comms.sent_orders.size() == 1, "«Avanzar» desde el menú emite la orden")
-	check(not demo._menu_panel.visible, "tras dar la orden el menú se cierra")
-	demo.open_category("art")
-	var barrage := {}
-	for c: Dictionary in OrderMenu.categories():
-		for it: Dictionary in c["items"]:
-			if it["id"] == "barrage":
-				barrage = it
-	check(not demo.perform_item(barrage) and demo._menu_panel.visible, "un elemento «próximamente» no cierra el menú ni ordena")
-	demo.open_category("")
+	demo.open_orders_menu()
+	check(demo.radial.is_open() and demo.radial.level() == 0, "«Órdenes» abre el menú radial con las categorías")
+	var rc: Vector2 = demo.radial.center()
+	demo.radial._input(_touch(0, true, rc + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 110.0))
+	check(demo.radial.level() == 1, "tocar «Infantería» entra en su submenú")
+	demo.radial._input(_touch(0, true, demo.radial.center() + Vector2.from_angle(RadialMenu.angle_of(0, 3)) * 110.0))
+	check(demo.comms.sent_orders.size() == 1 and demo.comms.sent_orders[0]["kind"] == &"advance" and not demo.radial.is_open(),
+		"tocar «Avanzar» emite la orden a la unidad seleccionada y cierra el menú")
+	# Una opción «próximamente» no ordena
+	demo.open_orders_menu()
+	demo.radial.enter(1)
+	demo.radial._input(_touch(0, true, demo.radial.center() + Vector2(0, -110)))
+	check(demo.comms.sent_orders.size() == 1 and demo.radial.is_open(), "una opción «próximamente» no ordena ni cierra el menú")
+	demo.radial.close()
+
+	# Pulsación larga sobre el mapa con el dedo en marcha: se abre el radial y se elige «Mantener» arrastrando
+	cam.long_press_seconds = 0.1
+	cam._unhandled_input(_touch(5, true, Vector2(640, 360)))
+	await create_timer(0.35).timeout
+	check(demo.radial.is_open(), "mantener un punto del mapa abre el menú radial bajo el dedo")
+	var c0: Vector2 = demo.radial.center()
+	demo.radial._input(_drag(5, c0 + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 140.0))
+	var c1: Vector2 = demo.radial.center()
+	var hold_pos := c1 + Vector2.from_angle(RadialMenu.angle_of(1, 3)) * 140.0
+	demo.radial._input(_drag(5, hold_pos))
+	demo.radial._input(_touch(5, false, hold_pos))
+	check(demo.comms.sent_orders.size() == 2 and demo.comms.sent_orders[1]["kind"] == &"hold" and not demo.radial.is_open(),
+		"arrastrar hacia Infantería y luego hacia «Mantener» y soltar emite la orden")
+
+	# Cajones laterales
+	demo.drawer.open("reports")
+	check(demo.drawer.active() == "reports", "tocar «Reportes» abre su cajón")
+	demo.drawer.open("unit")
+	check(demo.drawer.active() == "unit" and not demo.tray.visible, "solo hay un cajón abierto a la vez")
+	demo.drawer.close()
+
+	# Niveles de zoom y presupuesto de dibujo
+	cam.set_level(0, 0.0)
+	await process_frame
+	check(not demo.world.crowd.visible, "en el nivel de mapa no se dibujan soldados")
+	cam.set_level(2, 0.0)
+	await process_frame
+	check(demo.world.crowd.visible and demo.world.terrain.lod0_range <= 180.0, "en escaramuza se dibujan soldados y el terreno detallado se acota (%.0f m)" % demo.world.terrain.lod0_range)
+	cam.set_level(1, 0.0)
 
 	# Frentes y vista general (sin animación)
 	demo.go_front("s2", 0.0)
-	check(cam.focus.distance_to(Vector3(1850, cam.focus.y, -520)) < 1.0 and absf(cam.distance - 700.0) < 1.0, "«Sector 2» lleva la cámara a su frente")
+	check(cam.focus.distance_to(Vector3(1850, cam.focus.y, -520)) < 1.0 and absf(cam.distance - 600.0) < 1.0, "«Sector 2» lleva la cámara a su frente")
 	demo.go_overview(0.0)
 	check(absf(cam.distance - 3300.0) < 1.0, "«Vista general» aleja la cámara hasta ver todo el mapa")
 
@@ -75,11 +117,11 @@ func _run() -> void:
 	demo.handle_tap(s2_screen)
 	check(cam.is_flying(), "en la vista general, tocar un frente inicia el vuelo hacia él")
 	await create_timer(1.3).timeout
-	check(absf(cam.distance - 700.0) < 30.0, "el vuelo termina cerca de la distancia del frente (%.0f m)" % cam.distance)
+	check(absf(cam.distance - 600.0) < 30.0, "el vuelo termina cerca de la distancia del frente (%.0f m)" % cam.distance)
 
 	# Idioma
 	demo._toggle_lang()
-	check(Strings.lang == "en" and (demo._cat_buttons["inf"] as Button).text == "Infantry", "cambiar de idioma retraduce menú y botones")
+	check(Strings.lang == "en" and demo.radial.tree[2]["label"] == "Infantry", "cambiar de idioma retraduce el menú radial")
 	demo._toggle_lang()
 
 	# El tiempo corre al ritmo elegido (60x: ~60 s de juego por segundo real)

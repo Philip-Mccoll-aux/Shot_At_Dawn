@@ -23,6 +23,9 @@ func run(tree: SceneTree) -> int:
 	test_report_grouping()
 	test_joystick()
 	test_camera(tree)
+	test_radial()
+	test_drawer()
+	test_budgets()
 	completed = true
 	return failed
 
@@ -159,7 +162,10 @@ func test_camera(tree: SceneTree) -> void:
 	cam.height_fn = func(_x: float, _z: float) -> float: return 60.0
 	tree.root.add_child(cam)
 	var taps: Array[Vector2] = []
+	var longs: Array = []
 	cam.tapped.connect(func(p: Vector2) -> void: taps.append(p))
+	cam.long_pressed.connect(func(p: Vector2, f: int) -> void: longs.append([p, f]))
+	# --- toque, arrastre, dos dedos
 	cam._unhandled_input(_touch(0, true, Vector2(300, 300)))
 	cam._unhandled_input(_touch(0, false, Vector2(300, 300)))
 	check(taps.size() == 1 and taps[0] == Vector2(300, 300), "un toque corto emite `tapped`")
@@ -172,22 +178,190 @@ func test_camera(tree: SceneTree) -> void:
 	cam._unhandled_input(_touch(1, false, Vector2(500, 300)))
 	cam._unhandled_input(_touch(0, false, Vector2(300, 300)))
 	check(taps.size() == 1, "con dos dedos no hay toque")
-	# Vuelo y límites
+	# --- pulsación larga
+	var t0 := Time.get_ticks_msec()
+	cam._unhandled_input(_touch(7, true, Vector2(640, 360)))
+	cam._check_long_press(t0 + 100)
+	check(longs.is_empty(), "una pulsación de 0,1 s todavía no es larga")
+	cam._check_long_press(t0 + 1000)
+	check(longs.size() == 1 and longs[0][0] == Vector2(640, 360) and longs[0][1] == 7, "mantener el dedo quieto emite `long_pressed` con su posición e índice")
+	cam._check_long_press(t0 + 2000)
+	check(longs.size() == 1, "la pulsación larga se emite una sola vez")
+	var f0 := cam.focus
+	cam._unhandled_input(_drag(7, Vector2(700, 360), Vector2(60, 0)))
+	cam._unhandled_input(_touch(7, false, Vector2(700, 360)))
+	check(cam.focus == f0 and taps.size() == 1, "tras la pulsación larga el dedo ya no mueve la cámara ni cuenta como toque")
+	cam._unhandled_input(_touch(8, true, Vector2(100, 100)))
+	cam._unhandled_input(_drag(8, Vector2(160, 100), Vector2(60, 0)))
+	cam._check_long_press(Time.get_ticks_msec() + 2000)
+	cam._unhandled_input(_touch(8, false, Vector2(160, 100)))
+	check(longs.size() == 1, "mover el dedo cancela la pulsación larga")
+	# --- niveles de zoom
+	cam.set_level(0, 0.0)
+	check(cam.level == 0 and absf(cam.distance - 3300.0) < 0.01 and absf(rad_to_deg(cam.pitch) - 62.0) < 0.01, "nivel 0 (mapa): 3300 m, 62°")
+	cam.step_level(1, 0.0)
+	check(cam.level == 1 and absf(cam.distance - 600.0) < 0.01, "acercar: pasa al nivel de batalla (600 m)")
+	cam.step_level(1, 0.0)
+	check(cam.level == 2 and absf(cam.distance - 140.0) < 0.01, "acercar otra vez: escaramuza (140 m)")
+	cam.step_level(1, 0.0)
+	check(cam.level == 2, "no se acerca más allá del último nivel")
+	cam.set_level(0, 0.0)
+	cam.step_level(-1, 0.0)
+	check(cam.level == 0, "no se aleja más allá del mapa")
+	var changes: Array[int] = []
+	cam.level_changed.connect(func(l: int) -> void: changes.append(l))
+	cam.set_level(1, 0.0)
+	cam.set_level(1, 0.0)
+	check(changes == [1], "level_changed se emite solo cuando el nivel cambia")
+	# pellizco: al soltar se ajusta al nivel más cercano
+	cam.set_level(1, 0.0)
+	cam._unhandled_input(_touch(0, true, Vector2(300, 300)))
+	cam._unhandled_input(_touch(1, true, Vector2(500, 300)))
+	cam._unhandled_input(_drag(0, Vector2(0, 300), Vector2(-300, 0)))
+	check(cam.distance < 600.0 and cam.distance > 100.0, "separar los dedos acerca en vivo (%.0f m)" % cam.distance)
+	cam._unhandled_input(_touch(0, false, Vector2(0, 300)))
+	cam._unhandled_input(_touch(1, false, Vector2(500, 300)))
+	check(cam.level == 2, "al soltar el pellizco se ajusta al nivel más cercano (escaramuza)")
+	cam.set_level(1, 0.0)
+	# rueda: un paso por vuelta
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	cam._unhandled_input(wheel)
+	check(cam.level == 2, "una vuelta de rueda hacia arriba acerca un nivel")
+	# --- vuelo exacto y límites
 	cam.fly_to(Vector2(1850, -520), 700.0, 42.0, 0.0)
 	check(cam.focus.distance_to(Vector3(1850, 60, -520)) < 0.01 and absf(cam.distance - 700.0) < 0.01 and absf(rad_to_deg(cam.pitch) - 42.0) < 0.01,
 		"fly_to sin animación llega exacto")
 	cam.fly_to(Vector2(99999, 99999), 999999.0, 5.0, 0.0)
-	check(cam.distance == cam.max_distance and absf(rad_to_deg(cam.pitch) - RtsCamera.MIN_PITCH) < 0.01 and cam.focus.x <= cam.bounds.end.x,
+	check(cam.distance == cam.max_distance() and absf(rad_to_deg(cam.pitch) - RtsCamera.MIN_PITCH) < 0.01 and cam.focus.x <= cam.bounds.end.x,
 		"el vuelo respeta distancia máxima, inclinación mínima y los bordes del mapa")
-	cam.focus_on(Vector2(800, 0), 400.0)
-	cam._apply()
+	cam.focus_on(Vector2(800, 0), 140.0)
 	var far_close := cam.camera.far
 	cam.focus_on(Vector2(800, 0), 3300.0)
 	check(cam.camera.far > far_close and cam.camera.far >= 3300.0 * 1.7, "el horizonte crece con el zoom lejano")
-	cam.zoom_by(0.0001)
-	check(cam.distance == cam.min_distance, "el zoom no baja del mínimo")
-	# El joystick hacia arriba (y negativa) avanza en la dirección de la cámara (yaw 0: -Z).
-	cam.focus_on(Vector2(800, 0), 400.0)
+	# --- joystick
+	cam.set_level(1, 0.0)
+	cam.focus_on(Vector2(800, 0), 600.0)
 	cam._pan(Vector2(0, -100))
 	check(absf(cam.focus.z + 100.0) < 0.01 and absf(cam.focus.x - 800.0) < 0.01, "empujar adelante mueve la cámara 100 m hacia delante")
 	cam.queue_free()
+
+
+func test_radial() -> void:
+	check(RadialMenu.sector_for(Vector2(0, -100), 5) == 0, "radial: arriba es la primera entrada")
+	check(RadialMenu.sector_for(Vector2.from_angle(RadialMenu.angle_of(1, 5)) * 100.0, 5) == 1 \
+		and RadialMenu.sector_for(Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 100.0, 5) == 2 \
+		and RadialMenu.sector_for(Vector2.from_angle(RadialMenu.angle_of(4, 5)) * 100.0, 5) == 4, "radial: las entradas siguen en sentido horario")
+	check(RadialMenu.sector_for(Vector2(10, 10), 5) == -1, "radial: la zona central no es ninguna entrada")
+	var ok := true
+	for n in [2, 3, 4, 5, 6]:
+		for i in n:
+			if RadialMenu.sector_for(Vector2.from_angle(RadialMenu.angle_of(i, n)) * 100.0, n) != i:
+				ok = false
+	check(ok, "radial: cada entrada se encuentra apuntando a su ángulo (2 a 6 entradas)")
+
+	var tree := RadialMenu.build_tree()
+	check(tree.size() == 5 and tree[2]["label"] == OrderMenu.label(OrderMenu.categories()[2]) and tree[2]["children"].size() == 3,
+		"radial: el árbol sale de los datos del menú (5 categorías, 3 órdenes de infantería)")
+
+	# Gesto continuo: mantener, arrastrar hacia Infantería (entra), arrastrar hacia Avanzar y soltar
+	var r := RadialMenu.new()
+	r.tree = tree
+	var chosen: Array[String] = []
+	var closes: Array[int] = [0]
+	r.item_chosen.connect(func(it: Dictionary) -> void: chosen.append(it["id"]))
+	r.closed.connect(func() -> void: closes[0] += 1)
+	r.open_finger(Vector2(640, 360), 0)
+	check(r.is_open() and r.level() == 0, "radial: se abre con las categorías")
+	r._input(_drag(0, r.center() + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 140.0))
+	check(r.level() == 1 and r.entries().size() == 3, "radial: llegar al borde hacia «Infantería» entra en su submenú")
+	var at_inf := r.center()
+	check(at_inf.distance_to(Vector2(640, 360)) > 50.0, "radial: el submenú se recentra bajo el dedo")
+	var up := at_inf + Vector2(0, -140.0)
+	r._input(_drag(0, up))
+	r._input(_touch(0, false, up))
+	check(chosen == ["advance"] and not r.is_open() and closes[0] == 1, "radial: soltar sobre «Avanzar» emite la orden y cierra")
+	# Cancelar soltando en el centro
+	chosen.clear()
+	r.open_finger(Vector2(640, 360), 0)
+	r._input(_touch(0, false, Vector2(640, 360)))
+	check(chosen.is_empty() and not r.is_open(), "radial: soltar en el centro cancela")
+	# Soltar sobre una categoría (sin llegar al borde) deja el menú abierto para tocar
+	r.open_finger(Vector2(640, 360), 0)
+	var hover := Vector2(640, 360) + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 80.0
+	r._input(_drag(0, hover))
+	r._input(_touch(0, false, hover))
+	check(r.is_open() and r.level() == 1, "radial: soltar sobre una categoría abre su submenú y queda abierto")
+	var c1 := r.center()
+	r._input(_touch(3, true, c1 + Vector2.from_angle(RadialMenu.angle_of(1, 3)) * 110.0))
+	check(chosen == ["hold"] and not r.is_open(), "radial (toque): tocar «Mantener» la elige")
+	# Modo toque: atrás y cierre
+	r.open_tap(Vector2(640, 360))
+	r._input(_touch(0, true, Vector2(640, 360) + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 110.0))
+	check(r.level() == 1, "radial (toque): tocar una categoría entra")
+	r._input(_touch(0, true, r.center()))
+	check(r.level() == 0 and r.is_open(), "radial (toque): tocar el centro vuelve atrás")
+	r._input(_touch(0, true, r.center()))
+	check(not r.is_open(), "radial (toque): tocar el centro en el primer nivel cierra")
+	r.open_tap(Vector2(640, 360))
+	r._input(_touch(0, true, Vector2(640, 360) + Vector2(400, 0)))
+	check(not r.is_open(), "radial (toque): tocar lejos del anillo cierra")
+	# Una opción «próximamente» no se elige
+	chosen.clear()
+	r.open_tap(Vector2(640, 360))
+	r.enter(1)  # Artillería
+	r._input(_touch(0, true, r.center() + Vector2(0, -110)))
+	check(chosen.is_empty() and r.is_open(), "radial: una opción «próximamente» no se elige y el menú sigue abierto")
+	# No se sale de la pantalla
+	r.open_tap(Vector2(5, 5))
+	check(r.center().x >= RadialMenu.OUTER_R and r.center().y >= RadialMenu.OUTER_R, "radial: abierto en una esquina se desplaza para caber en pantalla")
+	r.free()
+
+
+func test_drawer() -> void:
+	var d := SideDrawer.new()
+	var log: Array[String] = []
+	d.changed.connect(func(a: String) -> void: log.append(a))
+	var a := Control.new()
+	var b := Control.new()
+	d.add_tab("a", "A", a)
+	d.add_tab("b", "B", b)
+	check(not d.is_open() and d.tab_ids() == ["a", "b"], "cajón: empieza cerrado")
+	d.open("a")
+	check(d.active() == "a" and a.visible and not b.visible, "cajón: abrir una pestaña muestra solo su contenido")
+	d.open("b")
+	check(d.active() == "b" and b.visible and not a.visible, "cajón: solo hay una pestaña abierta a la vez")
+	d.toggle("b")
+	check(not d.is_open() and not b.visible, "cajón: tocar la pestaña abierta la cierra")
+	d.toggle("a")
+	d.close()
+	check(log == ["a", "b", "", "a", ""], "cajón: avisa de cada cambio (%s)" % str(log))
+	d.free()
+
+
+func test_budgets() -> void:
+	var lb := WorldView.LEVEL_BUDGET
+	check(lb.size() == 3, "tres presupuestos de dibujo, uno por nivel de zoom")
+	check(not lb[0]["crowds"] and lb[1]["crowds"] and lb[2]["crowds"], "en el mapa no se dibujan soldados (son símbolos)")
+	check(lb[0]["lod0"] < lb[2]["lod0"] and lb[2]["lod0"] < lb[1]["lod0"] and lb[2]["lod_switch"] > lb[1]["lod_switch"],
+		"más cerca, el modelo detallado se usa a más distancia; el terreno detallado, a menos")
+	var tiers_ok := true
+	for t: Dictionary in WorldView.TIERS:
+		if not (t.has("lod2") and t.has("grade") and t.has("vignette")):
+			tiers_ok = false
+	check(tiers_ok and WorldView.TIERS[0]["lod2"] > 0.0 and not WorldView.TIERS[0]["grade"], "Low usa impostor y no paga la corrección de color")
+	# Rangos de nivel de detalle de la multitud
+	var crowd := CrowdView.new()
+	crowd.setup(ImageTexture.create_from_image(Image.create(2, 2, false, Image.FORMAT_RH)), Rect2(0, 0, 100, 100))
+	var form := crowd.add_formation(4, 2.0, 2, Color.WHITE, false)
+	crowd.set_lod_distances(70.0, 160.0)
+	var m0 := form.get_node("lod0") as MultiMeshInstance3D
+	var m1 := form.get_node("lod1") as MultiMeshInstance3D
+	var m2 := form.get_node("lod2") as MultiMeshInstance3D
+	check(m0.visibility_range_end == 70.0 and m1.visibility_range_begin == 70.0 and m1.visibility_range_end == 160.0 and m2.visibility_range_begin == 160.0 and m2.visible,
+		"los tres niveles de detalle de los soldados encadenan sus rangos")
+	crowd.set_lod_distances(70.0, 0.0)
+	check(not m2.visible and m1.visibility_range_end == 0.0, "sin impostor, el modelo simple llega hasta el horizonte")
+	form.free()
+	crowd.free()

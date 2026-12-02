@@ -62,7 +62,7 @@ func add_formation(count: int, spacing: float, columns: int, tint: Color, walkin
 		var x := -rank * spacing * 1.4 + rng.randf_range(-0.5, 0.5) * spacing * 0.4
 		var yaw := -PI * 0.5 + rng.randf_range(-0.15, 0.15)
 		transforms.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0, z)))
-	for lod in (3 if lod2_switch > 0.0 else 2):
+	for lod in 3:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = AssetRegistry.get_mesh(asset_key, lod)
@@ -84,17 +84,9 @@ func add_formation(count: int, spacing: float, columns: int, tint: Color, walkin
 		mmi.extra_cull_margin = 80.0  # el shader sube las instancias sobre el suelo
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.name = "lod%d" % lod
-		var last_near := lod2_switch > 0.0
-		if lod == 0:
-			mmi.visibility_range_end = lod_switch
-		elif lod == 1:
-			mmi.visibility_range_begin = lod_switch
-			if last_near:
-				mmi.visibility_range_end = lod2_switch
-		else:
-			mmi.visibility_range_begin = lod2_switch
 		form.add_child(mmi)
 	form.add_child(_make_shadow(transforms, count))
+	_apply_ranges(form)
 	add_child(form)
 	_forms.append(form)
 	return form
@@ -141,6 +133,47 @@ func _make_shadow(transforms: Array[Transform3D], count: int) -> MultiMeshInstan
 	return mmi
 
 
+## Cambia a qué distancias se usa cada nivel de detalle (en todas las formaciones, existentes o nuevas).
+## `l2 <= 0` desactiva el impostor.
+func set_lod_distances(l1: float, l2: float) -> void:
+	lod_switch = l1
+	lod2_switch = l2
+	for f in _forms:
+		_apply_ranges(f)
+
+
+func _apply_ranges(form: Node3D) -> void:
+	var m0 := form.get_node_or_null("lod0") as MultiMeshInstance3D
+	var m1 := form.get_node_or_null("lod1") as MultiMeshInstance3D
+	var m2 := form.get_node_or_null("lod2") as MultiMeshInstance3D
+	if m0 == null or m1 == null or m2 == null:
+		return
+	m0.visibility_range_end = lod_switch
+	m1.visibility_range_begin = lod_switch
+	m1.visibility_range_end = maxf(lod2_switch, 0.0)  # 0 = sin límite
+	m2.visible = lod2_switch > 0.0
+	m2.visibility_range_begin = lod2_switch
+
+
+## Dibuja una vez cada nivel de detalle y sombra para que sus shaders se compilen ahora y no
+## como un tirón la primera vez que aparecen. Hay que esperar dos frames y llamar a `end_warm_up`.
+func begin_warm_up(at: Vector3) -> Node3D:
+	var form := add_formation(2, 2.0, 2, Color.WHITE, true)
+	for c in form.get_children():
+		var mmi := c as MultiMeshInstance3D
+		mmi.visibility_range_begin = 0.0
+		mmi.visibility_range_end = 0.0
+		mmi.visible = true
+		mmi.multimesh.visible_instance_count = 2
+	form.position = Vector3(at.x, 0, at.z)
+	return form
+
+
+func end_warm_up(form: Node3D) -> void:
+	_forms.erase(form)
+	form.queue_free()
+
+
 func set_blob_shadows(on: bool) -> void:
 	blob_shadows = on
 	for f in _forms:
@@ -157,5 +190,5 @@ static func set_alive(form: Node3D, alive: int) -> void:
 
 static func set_walking(form: Node3D, walking: bool) -> void:
 	for c in form.get_children():
-		if c.name != "shadow" and c.name != "lod2":
+		if c.name == "lod0" or c.name == "lod1":
 			((c as MultiMeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("walk", 1.0 if walking else 0.0)

@@ -33,11 +33,12 @@ func _ready() -> void:
 	if args.has("far"): world.overrides["far"] = float(args["far"])
 	if args.has("fog"): world.overrides["fog"] = float(args["fog"])
 	if args.has("asset"): _asset_key = args["asset"]
-	if args.has("lod2"): world.crowd.lod2_switch = float(args["lod2"])
+	if args.has("lod2"): world.overrides["lod2"] = float(args["lod2"])
 	if args.has("walk"): _walking = args["walk"] == "1"
-	if args.has("lodsw"): world.crowd.lod_switch = float(args["lodsw"])
 	if args.has("flat"): world.crowd.use_height = args["flat"] != "1"
 	if args.has("blob"): world.overrides["blob"] = args["blob"] == "1"
+	if args.has("grade"): world.overrides["grade"] = args["grade"] == "1"
+	if args.has("vignette"): world.overrides["vignette"] = args["vignette"] == "1"
 	if args.has("soldiers"): _soldiers_override = int(args["soldiers"])
 	add_child(world)
 	world.build()
@@ -52,6 +53,7 @@ func _ready() -> void:
 			_soldiers, world.crowd.triangles_per_soldier(), world.terrain.chunk_count]
 	_spawn()
 	_apply_density()
+	await world.warm_up()  # compila los shaders de cada nivel de detalle antes de medir
 	if args.has("perf-run"):
 		_perf_seconds = float(args["perf-run"])
 		# Sin vsync para no medir en escalones de 16,7 ms ni topar en 60 fps (si el sistema lo permite).
