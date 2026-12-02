@@ -340,10 +340,22 @@ func test_after_action() -> void:
 			sorted = false
 	check(not rows.is_empty() and rows.size() <= AfterAction.MAX_ROWS and sorted, "la cronología sale ordenada por hora (%d filas)" % rows.size())
 	var cut := rows.filter(func(r: Dictionary) -> bool: return r["kind"] == &"line_cut" and r["unit"] == &"bn2")
-	check(cut.size() == 1 and cut[0]["t"] == 900 and cut[0]["learned_at"] == -1, "el corte de la línea del 2nd Bn aparece, y sin patrulla nunca se supo")
+	check(cut.size() == 1 and cut[0]["t"] == 900, "el corte de la línea del 2nd Bn aparece en la cronología")
 	var zero := rows.filter(func(r: Dictionary) -> bool: return r["kind"] == &"zero_hour" and r["unit"] == &"bn1")
-	check(zero.size() == 1 and zero[0]["learned_at"] >= Battle.ZERO_HOUR and zero[0]["learned_at"] <= Battle.ZERO_HOUR + 10 and zero[0]["via"] == &"wire",
-		"la salida del 1st Bn se supo enseguida por la línea")
+	check(zero.size() == 1 and zero[0]["learned_at"] == Battle.ZERO_HOUR and zero[0]["via"] == &"seen",
+		"lo que pasa a la vista de un puesto de observación se sabe en el acto")
+	# Sin observadores, todo depende de los mensajes
+	var blind := _b()
+	blind.comms.observers = []
+	blind.sim.run_until(Battle.DAY_END + 1)
+	var brows := AfterAction.timeline(blind)
+	var bcut := brows.filter(func(r: Dictionary) -> bool: return r["kind"] == &"line_cut" and r["unit"] == &"bn2")
+	check(bcut.size() == 1 and bcut[0]["learned_at"] == -1, "a ciegas, el corte de la línea sin patrulla nunca se supo")
+	var bzero := brows.filter(func(r: Dictionary) -> bool: return r["kind"] == &"zero_hour" and r["unit"] == &"bn1")
+	check(bzero.size() == 1 and bzero[0]["learned_at"] >= Battle.ZERO_HOUR and bzero[0]["learned_at"] <= Battle.ZERO_HOUR + 10 and bzero[0]["via"] == &"wire",
+		"a ciegas, la salida del 1st Bn se supo enseguida por la línea")
+	var bz2 := brows.filter(func(r: Dictionary) -> bool: return r["kind"] == &"zero_hour" and r["unit"] == &"bn2")
+	check(bz2.size() == 1 and bz2[0]["learned_at"] == -1, "a ciegas y con la línea cortada, la salida del 2nd Bn nunca se supo")
 	var known_ok := true
 	for r: Dictionary in rows:
 		if r["learned_at"] >= 0 and r["learned_at"] < r["t"]:

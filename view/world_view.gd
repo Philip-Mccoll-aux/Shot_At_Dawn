@@ -24,6 +24,7 @@ const LEVEL_BUDGET := [
 	{"lod0": 1.0, "fog": 0.2, "crowds": false, "lod_switch": 60.0, "lod2": 120.0},
 	{"lod0": 260.0, "fog": 1.0, "crowds": true, "lod_switch": 70.0, "lod2": 160.0},
 	{"lod0": 180.0, "fog": 1.4, "crowds": true, "lod_switch": 110.0, "lod2": 280.0},
+	{"lod0": 120.0, "fog": 1.6, "crowds": true, "lod_switch": 150.0, "lod2": 320.0},
 ]
 
 signal quality_changed(tier: int)

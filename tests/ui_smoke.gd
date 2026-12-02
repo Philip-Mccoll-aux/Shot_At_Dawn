@@ -52,6 +52,8 @@ func _run() -> void:
 	var cam: RtsCamera = demo.world.camera
 	check(demo.comms.units.size() == 5 and cam != null, "la demo arma el mundo, los tres batallones y los dos regimientos alemanes")
 	check(not demo._unit_buttons.has(&"g1") and demo._unit_buttons.size() == 3, "solo se pueden elegir unidades propias")
+	check(demo.comms.is_visible(&"bn2") and demo.comms.is_visible(&"bn1"), "los dos puestos de observación ven los dos batallones de primera línea")
+	check(demo._bar_buttons.size() == 3, "la barra de arriba tiene un botón por batallón")
 
 	# Orden de operaciones y plan
 	check(demo._briefing.visible and demo._speed == 0, "la partida empieza en pausa con la orden de operaciones")
@@ -150,6 +152,22 @@ func _run() -> void:
 	check(not demo.fire.active and not demo.fx.visible, "en el nivel de mapa no hay humo ni fogonazos")
 	demo.set_speed(0)
 	cam.set_level(1, 0.0)
+
+	# Barra de batallones: un toque lleva la cámara al batallón
+	cam.set_level(1, 0.0)
+	(demo._bar_buttons[&"bn2"] as Button).pressed.emit()
+	await create_timer(1.0).timeout
+	var p2: Vector2 = demo._display_pos(&"bn2")
+	check(demo._selected == &"bn2" and Vector2(cam.focus.x, cam.focus.z).distance_to(p2) < 5.0,
+		"tocar un batallón en la barra lo selecciona y lleva la cámara hasta él")
+	await process_frame
+	check(demo._view[&"bn2"]["tag"].visible and demo._view[&"bn2"]["tag"].text.contains("2nd Bn"), "sobre el batallón visible flota su estandarte con nombre y estado")
+	check(demo._bar_buttons[&"bn2"].text.contains(Strings.t("holding")), "la barra dice el estado de cada batallón (%s)" % demo._bar_buttons[&"bn2"].text.replace("\n", " "))
+	cam.set_level(3, 0.0)
+	await process_frame
+	check(cam.level == 3 and demo.world.crowd.visible and absf(cam.distance - 45.0) < 1.0, "el cuarto zoom baja a ras de suelo, entre los soldados")
+	cam.set_level(1, 0.0)
+	demo.go_front("s1", 0.0)
 
 	# Cajones laterales
 	demo.drawer.open("reports")
@@ -262,8 +280,11 @@ func _run() -> void:
 	for b: Dictionary in demo.bodies._order:
 		if demo.comms.point_visible(b["pos"]):
 			in_view += 1
-	check(demo.bodies.drawn_count() == in_view and in_view < demo.bodies.body_count(),
-		"solo se dibujan los cuerpos a la vista (%d de %d): lo que pasa en el sector 2 no se ve" % [demo.bodies.drawn_count(), demo.bodies.body_count()])
+	check(demo.bodies.drawn_count() == in_view, "solo se dibujan los cuerpos a la vista (%d de %d)" % [demo.bodies.drawn_count(), demo.bodies.body_count()])
+	var far_body := Vector2(2700, 900)  # lejos de los dos puestos de observación
+	demo.bodies.add_body(&"british", far_body, 0.0)
+	demo.bodies.flush()
+	check(not demo.comms.point_visible(far_body) and demo.bodies.drawn_count() == in_view, "un cuerpo fuera de la vista de los observadores no se dibuja")
 	check(String(demo._view[&"g1"]["label"].text).contains(Strings.t("enemy_est")), "del enemigo solo se muestra una estimación")
 
 	# Fin del día: resultado, consejos de guerra y estado del cuerpo
@@ -275,8 +296,8 @@ func _run() -> void:
 	check(demo.battle.ended and es.visible and es.phase == "result" and demo._speed == 0, "al terminar el día se pausa y sale el resultado (%s)" % str(demo.battle.result.get("rating")))
 	es._show_phase("truth")
 	var truth := "\n".join(es.truth_lines())
-	check(es.phase == "truth" and truth.contains("06:15") and truth.contains(Strings.t("aa_never")),
-		"«Lo que de verdad pasó» muestra la línea cortada a las 06:15 que nunca se supo")
+	check(es.phase == "truth" and truth.contains("06:15") and (truth.contains(Strings.t("aa_never")) or truth.contains(Strings.t("aa_seen"))),
+		"«Lo que de verdad pasó» muestra la línea cortada a las 06:15 y si se supo")
 	if not es.cases.is_empty():
 		es._show_phase("case")
 		for k in es.cases.size():

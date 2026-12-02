@@ -251,7 +251,9 @@ func test_camera(tree: SceneTree) -> void:
 	cam.step_level(1, 0.0)
 	check(cam.level == 2 and absf(cam.distance - 140.0) < 0.01, "acercar otra vez: escaramuza (140 m)")
 	cam.step_level(1, 0.0)
-	check(cam.level == 2, "no se acerca más allá del último nivel")
+	check(cam.level == 3 and absf(cam.distance - 45.0) < 0.01, "acercar otra vez: a ras de suelo (45 m)")
+	cam.step_level(1, 0.0)
+	check(cam.level == 3, "no se acerca más allá del último nivel")
 	cam.set_level(0, 0.0)
 	cam.step_level(-1, 0.0)
 	check(cam.level == 0, "no se aleja más allá del mapa")
@@ -389,7 +391,8 @@ func test_drawer() -> void:
 
 func test_budgets() -> void:
 	var lb := WorldView.LEVEL_BUDGET
-	check(lb.size() == 3, "tres presupuestos de dibujo, uno por nivel de zoom")
+	check(lb.size() == 4 and lb.size() == RtsCamera.new().zoom_levels.size(), "un presupuesto de dibujo por nivel de zoom (4)")
+	check(lb[3]["crowds"] and lb[3]["lod_switch"] > lb[2]["lod_switch"], "a ras de suelo se ven soldados y el modelo detallado llega más lejos")
 	check(not lb[0]["crowds"] and lb[1]["crowds"] and lb[2]["crowds"], "en el mapa no se dibujan soldados (son símbolos)")
 	check(lb[0]["lod0"] < lb[2]["lod0"] and lb[2]["lod0"] < lb[1]["lod0"] and lb[2]["lod_switch"] > lb[1]["lod_switch"],
 		"más cerca, el modelo detallado se usa a más distancia; el terreno detallado, a menos")

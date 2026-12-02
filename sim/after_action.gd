@@ -14,6 +14,7 @@ const MAX_ROWS := 11
 
 
 ## Filas ordenadas por hora: {t, kind, unit, sector, learned_at (-1 = nunca), via}.
+## Lo que pasó a la vista de un puesto de observación se supo en el acto (via "seen").
 ## Los hechos repetidos (fuego propio cada pocos minutos) se cuentan una vez por unidad.
 static func timeline(battle: Battle) -> Array:
 	var comms := battle.comms
@@ -29,6 +30,11 @@ static func timeline(battle: Battle) -> Array:
 		seen[key] = true
 		var row := {"t": int(e["t"]), "kind": kind, "unit": e.get("unit", &""), "sector": e.get("sector", &""), "learned_at": -1, "via": &""}
 		var want: StringName = REPORT_OF[kind]
+		if e.has("pos") and comms.point_visible(e["pos"]):
+			row["learned_at"] = row["t"]
+			row["via"] = &"seen"
+			rows.append(row)
+			continue
 		for r: Dictionary in comms.inbox:
 			if r["kind"] != want or int(r["observed_at"]) < row["t"] or int(r["observed_at"]) > row["t"] + MATCH_WINDOW:
 				continue
@@ -43,6 +49,11 @@ static func timeline(battle: Battle) -> Array:
 	for h: Dictionary in comms.history:
 		if h["kind"] == &"line_cut":
 			var row := {"t": int(h["t"]), "kind": &"line_cut", "unit": h["unit"], "sector": &"", "learned_at": -1, "via": &""}
+			if h.has("pos") and comms.point_visible(h["pos"]):
+				row["learned_at"] = row["t"]  # el poste caído se vio
+				row["via"] = &"seen"
+				rows.append(row)
+				continue
 			# Se sabe con certeza cuando una patrulla informa de que estaba cortada.
 			for r: Dictionary in comms.inbox:
 				if r["kind"] == &"line_check" and r["unit"] == h["unit"] and r["extra"].get("was_cut", false) and int(r["observed_at"]) >= row["t"]:

@@ -293,7 +293,7 @@ func _on_lie_out(_s: Simulation, _d: Dictionary) -> void:
 		if plan["lie_out"][id] and comms.units[id]["strength"] > 0:
 			comms.move_unit(id, lie_out_point(id), &"advancing")
 			comms.report(id, &"lying_out")
-			events.append({"t": sim.now, "kind": &"lying_out", "unit": id})
+			events.append({"t": sim.now, "kind": &"lying_out", "unit": id, "pos": comms.position_of(id, sim.now)})
 
 
 func _on_zero_hour(_s: Simulation, _d: Dictionary) -> void:
@@ -301,7 +301,7 @@ func _on_zero_hour(_s: Simulation, _d: Dictionary) -> void:
 	for id in plan["assault"]:
 		if plan["assault"][id] and comms.units[id]["strength"] > 0:
 			comms.order_direct(id, &"advance")  # el silbato: acordado de antemano, sin mensajes
-			events.append({"t": sim.now, "kind": &"zero_hour", "unit": id})
+			events.append({"t": sim.now, "kind": &"zero_hour", "unit": id, "pos": comms.position_of(id, sim.now)})
 
 
 func _rand_round(x: float) -> int:
@@ -366,7 +366,7 @@ func _sector_tick(sid: StringName, losses: Dictionary, under_fire: Dictionary) -
 				if sim.now - int(u["ff_reported_at"]) >= 300:
 					u["ff_reported_at"] = sim.now
 					comms.report(id, &"friendly_fire")
-					events.append({"t": sim.now, "kind": &"friendly_fire", "unit": id})
+					events.append({"t": sim.now, "kind": &"friendly_fire", "unit": id, "pos": comms.position_of(id, sim.now)})
 	# Fuego alemán: la trinchera (si no está en los refugios) y las ametralladoras de flanqueo (tras la hora cero)
 	var front_mgs := 0.0
 	if not german_suppressed(sid) and not g["routed"] and g["strength"] > 0:
@@ -431,7 +431,7 @@ func _assault(sid: StringName, id: StringName) -> void:
 		u["morale"] = maxf(0.0, float(u["morale"]) - 30.0)
 		comms.halt(id, &"pinned")
 		comms.report(id, &"assault_failed")
-		events.append({"t": sim.now, "kind": &"assault_failed", "unit": id, "sector": sid})
+		events.append({"t": sim.now, "kind": &"assault_failed", "unit": id, "pos": comms.position_of(id, sim.now), "sector": sid})
 
 
 func _capture(sid: StringName, id: StringName) -> void:
@@ -445,7 +445,7 @@ func _capture(sid: StringName, id: StringName) -> void:
 	s["captured_at"] = sim.now
 	comms.halt(id, &"holding")
 	comms.report(id, &"captured")
-	events.append({"t": sim.now, "kind": &"captured", "unit": id, "sector": sid})
+	events.append({"t": sim.now, "kind": &"captured", "unit": id, "pos": comms.position_of(id, sim.now), "sector": sid})
 	sim.schedule(COUNTERATTACK_AFTER, &"counterattack", {"sector": sid, "captured_at": sim.now})
 
 
@@ -468,7 +468,7 @@ func _on_counterattack(_s: Simulation, d: Dictionary) -> void:
 			var u: Dictionary = comms.units[id]
 			u["strength"] = int(u["strength"]) - int(round(float(u["strength"]) * 0.1))
 			comms.report(id, &"counter_repulsed")
-		events.append({"t": sim.now, "kind": &"counter_repulsed", "sector": sid, "unit": holders[0] if not holders.is_empty() else &""})
+		events.append({"t": sim.now, "kind": &"counter_repulsed", "sector": sid, "pos": s["german_pos"], "unit": holders[0] if not holders.is_empty() else &""})
 		return
 	s["captured"] = false
 	s["captured_at"] = -1
@@ -482,7 +482,7 @@ func _on_counterattack(_s: Simulation, d: Dictionary) -> void:
 		u["strength"] = int(u["strength"]) - int(round(float(u["strength"]) * 0.35))
 		u["morale"] = 10.0
 		_rout(id, &"counterattacked")
-	events.append({"t": sim.now, "kind": &"trench_lost", "sector": sid})
+	events.append({"t": sim.now, "kind": &"trench_lost", "sector": sid, "pos": s["german_pos"]})
 
 
 ## La artillería alemana sobre tierra de nadie y la trinchera británica; también corta las líneas.
@@ -518,7 +518,7 @@ func _rout(id: StringName, why: StringName) -> void:
 	var n := maxi(1, int(float(u["strength"]) * 0.02))
 	detained += n
 	comms.report(id, &"routed", {"why": why})
-	events.append({"t": sim.now, "kind": &"routed", "unit": id, "detained": n})
+	events.append({"t": sim.now, "kind": &"routed", "unit": id, "pos": comms.position_of(id, sim.now), "detained": n})
 
 
 func _apply(losses: Dictionary, under_fire: Dictionary) -> void:
@@ -581,7 +581,7 @@ func _apply(losses: Dictionary, under_fire: Dictionary) -> void:
 		elif u["morale"] < PIN_MORALE and u["status"] == &"advancing":
 			comms.halt(id, &"pinned")
 			comms.report(id, &"pinned")
-			events.append({"t": sim.now, "kind": &"pinned", "unit": id})
+			events.append({"t": sim.now, "kind": &"pinned", "unit": id, "pos": comms.position_of(id, sim.now)})
 
 
 ## Fin del día (o el jugador suspende el ataque, o todo está tomado y asegurado). Calcula el resultado.

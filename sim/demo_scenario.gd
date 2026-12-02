@@ -29,8 +29,8 @@ static func build(seed_value: int = 1916, scripted: bool = true) -> Comms:
 
 
 ## La batalla jugable: tres batallones británicos (dos en primera línea, uno en reserva), dos
-## regimientos alemanes en sus trincheras, y un puesto de observación adelantado que domina el sector 1.
-## El sector 2 solo se conoce por los informes.
+## regimientos alemanes en sus trincheras, y un puesto de observación adelantado en cada sector. Lo que
+## queda fuera de su vista (la retaguardia alemana, el camino de vuelta) solo se conoce por los informes.
 static func build_battle(seed_value: int = 1916) -> Battle:
 	var sim := Simulation.new(seed_value)
 	var c := Comms.new(sim)
@@ -57,7 +57,8 @@ static func build_battle(seed_value: int = 1916) -> Battle:
 	c.units[&"g2"]["front"] = &"s2"
 	for id in [&"bn1", &"bn2", &"bn3"]:
 		c.add_line(id)
-	c.observers.append({"pos": Vector2(930, 180), "radius": 650.0})  # puesto de observación adelantado
+	c.observers.append({"pos": Vector2(930, 180), "radius": 650.0})  # puestos de observación adelantados,
+	c.observers.append({"pos": Vector2(1815, -585), "radius": 650.0})  # uno por sector
 	c.start()
 	sim.schedule(900, &"line_cut", {"unit": &"bn2"})  # 06:15: la artillería alemana corta la línea del 2.º
 	var b := Battle.new(c)

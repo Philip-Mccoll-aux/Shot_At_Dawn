@@ -60,6 +60,7 @@ var _plan_locked := Label.new()
 var _end_shown := false
 var _was_started := false
 var _speed_buttons: Array[Button] = []
+var _bar_buttons: Dictionary = {}  # id -> botón de la barra de batallones (arriba)
 var _inbox_seen: int = 0  # informes ya avisados
 var _end_phase: String = ""  # solo para capturas: fase de la pantalla final que se muestra
 var slow_on_news := true  # bajar de 60x a 10x cuando llega una noticia grave
@@ -128,6 +129,7 @@ func select_unit(id: StringName) -> void:
 		(_unit_buttons[k] as Button).set_pressed_no_signal(k == id)
 	radial.title = comms.units[id]["name"]
 	_refresh_card()
+	_refresh_unit_bar()
 
 
 func set_channel(ch: StringName) -> void:
@@ -233,6 +235,53 @@ func open_orders_menu() -> void:
 	radial.open_tap(get_viewport().get_visible_rect().size * 0.5)
 
 
+## Lo que el jugador sabe del estado de una unidad: la verdad si la ve; si no, el último informe.
+## Los que huyen se distinguen de los que se retiran por orden.
+func status_of(id: StringName) -> StringName:
+	var u: Dictionary = comms.units[id]
+	if comms.is_visible(id):
+		if int(u["strength"]) <= 0:
+			return &"destroyed"
+		if u.get("routed", false):
+			return &"routed_status"
+		return u["status"]
+	return comms.belief[id]["status"]
+
+
+static func status_color(st: StringName) -> Color:
+	match st:
+		&"advancing": return Color(1.0, 0.92, 0.55)
+		&"pinned": return Color(1.0, 0.6, 0.2)
+		&"retreating": return Color(0.95, 0.75, 0.5)
+		&"routed_status": return Color(1.0, 0.38, 0.32)
+		&"destroyed": return Color(0.6, 0.6, 0.6)
+	return Color(0.65, 0.92, 0.6)  # en posición
+
+
+## Selecciona un batallón y lleva la cámara hasta él (a donde está si se le ve; si no, a donde se le vio).
+func focus_unit(id: StringName, duration: float = 0.8) -> void:
+	if not comms.units.has(id):
+		return
+	select_unit(id)
+	var lvl := maxi(world.camera.level, 1)
+	var z: Dictionary = world.camera.zoom_levels[lvl]
+	world.camera.fly_to(_display_pos(id), z["distance"], z["pitch"], duration)
+	drawer.close()
+
+
+func _refresh_unit_bar() -> void:
+	for id in _bar_buttons:
+		var b: Button = _bar_buttons[id]
+		var st := status_of(id)
+		var known := comms.is_visible(id)
+		b.text = "%s\n%s%s" % [comms.units[id]["name"], Strings.t(String(st)), "" if known else " ?"]
+		var col := status_color(st)
+		b.add_theme_color_override("font_color", col)
+		b.add_theme_color_override("font_pressed_color", col)
+		b.add_theme_color_override("font_hover_color", col)
+		b.set_pressed_no_signal(id == _selected)
+
+
 ## Dónde se dibuja la unidad: su posición real si está a la vista; si no, la última conocida.
 func _display_pos(id: StringName) -> Vector2:
 	if comms.is_visible(id):
@@ -326,7 +375,17 @@ func _build_world_objects() -> void:
 		spark.visible = false
 		add_child(spark)
 		_break_markers[id] = spark
-		_view[id] = {"form": form, "marker": marker["root"], "flag_mat": marker["flag_mat"], "label": marker["label"]}
+		# Estandarte flotante sobre la formación cuando se la ve: nombre y estado, con su color.
+		var tag := Label3D.new()
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.fixed_size = true
+		tag.pixel_size = 0.0008
+		tag.font_size = 30
+		tag.outline_size = 10
+		tag.no_depth_test = true
+		tag.visible = false
+		add_child(tag)
+		_view[id] = {"form": form, "marker": marker["root"], "flag_mat": marker["flag_mat"], "label": marker["label"], "tag": tag}
 	# Anillo de selección (se redimensiona con el zoom)
 	var sim := ImmediateMesh.new()
 	var srm := StandardMaterial3D.new()
@@ -503,6 +562,7 @@ func _process(delta: float) -> void:
 		_wire_timer = 0.5
 		_redraw_wires()
 		_refresh_card()
+		_refresh_unit_bar()
 		_update_map_labels()
 		_update_tab_badges()
 	tray.refresh()
@@ -667,6 +727,17 @@ func _sync_world(delta: float) -> void:
 			elif not friendly and not u.get("routed", false):
 				down = 0.55  # asomando del parapeto
 			CrowdView.set_crouch(form, down)
+		var tag: Label3D = v["tag"]
+		tag.visible = seen and not map_mode and int(u["strength"]) > 0
+		if tag.visible:
+			var tp := comms.position_of(id, _clock)
+			tag.position = _ground(tp, 14.0 if world.camera.level < 3 else 6.0)
+			if friendly:
+				tag.text = "%s · %s" % [u["name"], Strings.t(String(status_of(id)))]
+				tag.modulate = status_color(status_of(id))
+			else:
+				tag.text = "%s %s" % [u["name"], Strings.t("enemy_est")]
+				tag.modulate = Color(0.72, 0.75, 0.7)
 		var marker: Node3D = v["marker"]
 		# En el nivel de mapa todas las unidades son símbolos; si no, solo las que no están a la vista.
 		marker.visible = map_mode or not seen
@@ -766,6 +837,22 @@ func _build_ui() -> void:
 	var top_panel := _panel(top)
 	top_panel.position = Vector2(10, 10)
 	_root.add_child(top_panel)
+
+	# Barra de batallones: un toque selecciona y lleva la cámara hasta él. El color dice su estado.
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 4)
+	var bg := ButtonGroup.new()
+	for id in comms.units:
+		if not comms.is_friendly(id):
+			continue
+		var uid: StringName = id
+		var b := _btn(comms.units[id]["name"], func() -> void: focus_unit(uid), true, bg, 140.0, 62.0)
+		b.add_theme_font_size_override("font_size", 17)
+		_bar_buttons[uid] = b
+		bar.add_child(b)
+	var bar_panel := _panel(bar)
+	bar_panel.position = Vector2(492, 10)
+	_root.add_child(bar_panel)
 
 	# Cajones laterales
 	_build_drawer_contents()

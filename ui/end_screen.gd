@@ -147,7 +147,9 @@ func truth_lines() -> PackedStringArray:
 			who = Strings.t("sector_" + String(r["sector"]))
 		var what := Strings.t("ev_" + String(r["kind"]))
 		var known: String
-		if int(r["learned_at"]) >= 0:
+		if r["via"] == &"seen":
+			known = Strings.t("aa_seen")
+		elif int(r["learned_at"]) >= 0:
 			var via: String = Strings.t("aa_patrol") if r["via"] == &"patrol" else Strings.t(String(r["via"]))
 			known = Strings.t("aa_learned") % [Strings.clock(int(r["learned_at"])).substr(0, 5), via, Strings.duration(int(r["learned_at"]) - int(r["t"]))]
 		else:

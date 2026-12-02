@@ -449,7 +449,8 @@ func _on_line_cut(_s: Simulation, d: Dictionary) -> void:
 		return  # ya estaba cortada: sigue la primera rotura
 	ln["intact"] = false
 	ln["break_fraction"] = float(sim.rng.range_int(20, 80)) / 100.0
-	history.append({"t": sim.now, "kind": &"line_cut", "unit": d["unit"]})
+	history.append({"t": sim.now, "kind": &"line_cut", "unit": d["unit"],
+		"pos": hq_pos.lerp(units[d["unit"]]["home"], ln["break_fraction"])})
 
 
 func _on_patrol_arrive(_s: Simulation, d: Dictionary) -> void:

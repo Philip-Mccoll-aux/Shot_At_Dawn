@@ -14,7 +14,7 @@ signal level_changed(level: int)
 
 const TAP_MAX_SECONDS := 0.35
 const TAP_MAX_MOVE_PX := 14.0
-const MIN_PITCH := 25.0  # grados: nunca se ve el horizonte
+const MIN_PITCH := 20.0  # grados: a ras de suelo se ve algo de horizonte (hay cielo)
 const MAX_PITCH := 75.0
 const WHEEL_COOLDOWN_MS := 160
 
@@ -23,6 +23,7 @@ var zoom_levels: Array[Dictionary] = [
 	{"distance": 3300.0, "pitch": 62.0},  # 0: mapa de varios frentes
 	{"distance": 600.0, "pitch": 45.0},   # 1: batalla
 	{"distance": 140.0, "pitch": 34.0},   # 2: escaramuza (cerca, sin que se note el low-poly)
+	{"distance": 45.0, "pitch": 22.0},    # 3: a ras de suelo, entre los hombres
 ]
 var level: int = 1
 var long_press_seconds: float = 0.45
