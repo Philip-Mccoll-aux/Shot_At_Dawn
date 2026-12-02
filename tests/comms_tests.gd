@@ -24,6 +24,7 @@ func run() -> int:
 	test_patrol_repairs_line()
 	test_belief_age()
 	test_replay_equals_live()
+	test_transit_and_history()
 	completed = true
 	return failed
 
@@ -166,3 +167,44 @@ func test_replay_equals_live() -> void:
 	re.replay(live.commands, 6000)
 	check(re.sim.log_hash == live.sim.log_hash, "replay reproduce el mismo registro de eventos")
 	check(re.state_digest() == live.state_digest(), "replay reproduce el mismo estado final")
+
+
+func test_transit_and_history() -> void:
+	var c := _fresh(3)
+	c.sim.run_until(100)
+	c.command(&"order", {"unit": &"bn2", "kind": &"hold", "channel": &"runner"})
+	check(c.transit.size() == 1 and c.transit[0]["kind"] == &"runner" and c.transit[0]["from"] == c.hq_pos,
+		"un corredor con una orden sale del puesto de mando hacia la unidad")
+	var m: Dictionary = c.transit[0]
+	var mid := Comms.transit_pos(m, (float(m["depart"]) + float(m["arrive"])) * 0.5)
+	var expect_mid := (m["from"] as Vector2).lerp(m["to"], 0.5)
+	if m["lost"]:
+		check(Comms.transit_end(m) < float(m["arrive"]) and Comms.transit_pos(m, m["arrive"]).distance_to(m["to"]) > 1.0,
+			"un corredor perdido cae antes de llegar")
+	else:
+		check(mid.distance_to(expect_mid) < 0.5 and Comms.transit_pos(m, m["arrive"] + 100).distance_to(m["to"]) < 0.5,
+			"el corredor avanza a velocidad constante y se queda en su destino")
+	# Que se pierda o no lo decide la sim una sola vez: con muchas órdenes, coinciden pérdidas y caídas
+	var d := _fresh(11)
+	for k in 30:
+		d.command(&"order", {"unit": &"bn2", "kind": &"hold", "channel": &"runner"})
+	d.sim.run_until(4000)
+	var lost_transit := d.transit.filter(func(x: Dictionary) -> bool: return x["kind"] == &"runner" and x["unit"] == &"bn2" and x["lost"] and x["from"] == d.hq_pos).size()
+	var lost_hist := d.history.filter(func(h: Dictionary) -> bool: return h["kind"] == &"msg_lost" and h["reason"] == &"runner_lost" and h["what"] == &"order_arrive").size()
+	check(lost_transit == lost_hist and lost_hist > 0, "cada corredor que cae es un mensaje perdido en el registro (%d)" % lost_hist)
+	# Cortes y reparaciones
+	var e := _fresh(5)
+	e.sim.schedule(900, &"line_cut", {"unit": &"bn2"})
+	e.sim.run_until(950)
+	var bf: float = e.lines[&"bn2"]["break_fraction"]
+	e.sim.schedule(0, &"line_cut", {"unit": &"bn2"})
+	e.sim.run_until(960)
+	check(e.lines[&"bn2"]["break_fraction"] == bf, "un segundo corte en una línea ya cortada no mueve la rotura")
+	e.command(&"patrol_line", {"unit": &"bn2"})
+	var pt: Dictionary = e.transit[-1]
+	check(pt["kind"] == &"patrol" and (pt["to"] as Vector2).distance_to(e.hq_pos.lerp(e.units[&"bn2"]["home"], bf)) < 0.5,
+		"la patrulla va hacia la rotura y se queda reparando")
+	e.sim.run_until(6000)
+	var kinds := e.history.map(func(h: Dictionary) -> StringName: return h["kind"])
+	check(kinds.count(&"line_cut") == 1 and (kinds.has(&"line_repaired") or kinds.has(&"patrol_lost")),
+		"el registro guarda el corte y su reparación (o la patrulla perdida) (%s)" % str(kinds))

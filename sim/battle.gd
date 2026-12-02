@@ -47,11 +47,13 @@ const HOLD_STRENGTH := 300  # hombres necesarios para rechazar el contraataque
 const CASUALTY_REPORT_EVERY := 80
 const TRENCH_TOL := 40.0  # a menos de esto de la línea de su trinchera, una unidad está «en su trinchera»
 const LIFT_CHOICES := [5100, 5400, 5550, 5700, 5850]  # 07:25, 07:30, 07:32:30, 07:35, 07:37:30
+const LIE_OUT_AT := ZERO_HOUR - 900  # 07:15: los que salen antes se tumban en tierra de nadie
+const LIE_OUT_FRACTION := 0.45  # qué parte de tierra de nadie cruzan antes de tumbarse
 
 var comms: Comms
 var sim: Simulation
 var sectors: Dictionary = {}
-var plan: Dictionary = {"lift": {}, "assault": {}}
+var plan: Dictionary = {"lift": {}, "assault": {}, "lie_out": {}}
 var started := false  # ¿pasó la hora cero?
 var ended := false
 var result: Dictionary = {}
@@ -67,9 +69,11 @@ func _init(comms_: Comms) -> void:
 	sim.on(&"zero_hour", _on_zero_hour)
 	sim.on(&"battle_end", func(_s: Simulation, _d: Dictionary) -> void: end_battle(&"day_end"))
 	sim.on(&"counterattack", _on_counterattack)
+	sim.on(&"lie_out", _on_lie_out)
 	comms.speed_factor = speed_factor
 	comms.command_handlers[&"plan_lift"] = _cmd_plan_lift
 	comms.command_handlers[&"plan_assault"] = _cmd_plan_assault
+	comms.command_handlers[&"plan_lie_out"] = _cmd_plan_lie_out
 	comms.command_handlers[&"lift_barrage"] = _cmd_lift
 	comms.command_handlers[&"fire_mission"] = _cmd_fire_mission
 	comms.command_handlers[&"end_day"] = func(_a: Dictionary) -> void: end_battle(&"called_off")
@@ -104,6 +108,7 @@ func start() -> void:
 		if comms.is_friendly(id) and not plan["assault"].has(id):
 			plan["assault"][id] = u.get("assault", false)
 	sim.schedule(TICK, &"battle_tick", {})
+	sim.schedule(LIE_OUT_AT, &"lie_out", {})
 	sim.schedule(ZERO_HOUR, &"zero_hour", {})
 	sim.schedule(DAY_END, &"battle_end", {})
 
@@ -237,6 +242,24 @@ func _cmd_plan_assault(a: Dictionary) -> void:
 	plan["assault"][id] = bool(a["on"])
 
 
+## Salir antes de la hora cero y tumbarse en tierra de nadie (lo hizo alguna división el 1 de julio).
+## Solo antes de las 07:15.
+func _cmd_plan_lie_out(a: Dictionary) -> void:
+	var id: StringName = StringName(a["unit"])
+	if sim.now >= LIE_OUT_AT or not comms.units.has(id) or not comms.is_friendly(id):
+		return
+	plan["lie_out"][id] = bool(a["on"])
+
+
+## Dónde se tumba una unidad que sale antes: casi a mitad de tierra de nadie, frente a su objetivo.
+func lie_out_point(id: StringName) -> Vector2:
+	var u: Dictionary = comms.units[id]
+	var s := sector_of(id)
+	if s.is_empty():
+		return u["home"]
+	return Vector2(lerpf(float(s["brit_x"]), float(s["german_x"]), LIE_OUT_FRACTION), (u["objective"] as Vector2).y)
+
+
 ## Levantar la barrera ya (la orden va por teléfono a las baterías, junto al puesto de mando).
 func _cmd_lift(a: Dictionary) -> void:
 	var sid: StringName = StringName(a["sector"])
@@ -264,6 +287,14 @@ func _cmd_fire_mission(a: Dictionary) -> void:
 
 
 # ------------------------------------------------------------------ eventos
+
+func _on_lie_out(_s: Simulation, _d: Dictionary) -> void:
+	for id in plan["lie_out"]:
+		if plan["lie_out"][id] and comms.units[id]["strength"] > 0:
+			comms.move_unit(id, lie_out_point(id), &"advancing")
+			comms.report(id, &"lying_out")
+			events.append({"t": sim.now, "kind": &"lying_out", "unit": id})
+
 
 func _on_zero_hour(_s: Simulation, _d: Dictionary) -> void:
 	started = true
@@ -437,7 +468,7 @@ func _on_counterattack(_s: Simulation, d: Dictionary) -> void:
 			var u: Dictionary = comms.units[id]
 			u["strength"] = int(u["strength"]) - int(round(float(u["strength"]) * 0.1))
 			comms.report(id, &"counter_repulsed")
-		events.append({"t": sim.now, "kind": &"counter_repulsed", "sector": sid})
+		events.append({"t": sim.now, "kind": &"counter_repulsed", "sector": sid, "unit": holders[0] if not holders.is_empty() else &""})
 		return
 	s["captured"] = false
 	s["captured_at"] = -1

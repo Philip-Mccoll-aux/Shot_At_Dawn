@@ -42,6 +42,23 @@ La demo pasa de ser un escenario que se mira a ser una partida con principio, de
 - Niebla de guerra: un puesto de observación (OP1) domina el sector 1; el sector 2 solo existe en los reportes.
   Los cuerpos solo se dibujan si se ven.
 
+## Refinamiento (segunda pasada)
+
+- **Sonido sintetizado** al arrancar (`view/battle_audio.gd`, sin archivos; ~50 ms en PC): impactos y disparos
+  en 3D (se apagan y pierden agudos con la distancia), ráfagas de ametralladora cuando disparan, silbatos a la
+  hora cero, retumbar de fondo según el bombardeo y viento. Se apaga en Ajustes.
+- **Los mensajes caminan** (`view/messengers_view.gd`): corredores con órdenes e informes y patrullas (dos
+  hombres) que revisan la línea y se quedan reparando en la rotura. Solo se ven dentro de la vista de los
+  observadores; un corredor que cae deja su cuerpo. La sim registra el trayecto (`Comms.transit`) sin gastar azar.
+- **«Lo que de verdad pasó»** (`sim/after_action.gd`), tras el resultado: hora real de cada hecho y cuándo se
+  enteró el mando, por qué medio y con cuánto retraso, o «nunca lo supiste»; y cuántos mensajes se perdieron.
+- **Salir antes** en el plan: a las 07:15 los batallones marcados cruzan el 45 % de tierra de nadie y se tumban.
+  Con barrera a las 07:35, salir antes con el 1st Bn y la reserva al silbato, el plan solo (sin más órdenes)
+  sostiene el sector 1 en 4 de 4 semillas.
+- **Noticias graves**: los informes importantes salen en pantalla; los graves (clavados, huida, trinchera
+  tomada, fuego propio…) bajan de 60x a 10x para que haya tiempo de reaccionar (se desactiva en Ajustes).
+- Un segundo corte en una línea ya cortada ya no mueve la rotura (la patrulla va adonde se cortó primero).
+
 ## Equilibrio (pruebas en `tests/battle_tests.gd`)
 
 - El plan por defecto (barrera a las 07:30, salir al silbato) repite el desastre histórico: 0 trincheras y

@@ -69,6 +69,12 @@ func _run() -> void:
 	bn3_btn.button_pressed = true
 	check(int(demo.battle.sectors[&"s1"]["lift_at"]) == 5700 and lift_btn.button_pressed, "elegir 07:35 en el sector 1 cambia el plan de la barrera")
 	check(demo.battle.plan["assault"][&"bn3"] == true, "marcar el 3rd Bn lo hace salir con el silbato")
+	var lie_btn: Button = null
+	for w: Button in demo._plan_widgets:
+		if w.has_meta("lie_out") and w.get_meta("lie_out") == &"bn1":
+			lie_btn = w
+	lie_btn.button_pressed = true
+	check(demo.battle.plan["lie_out"].get(&"bn1", false), "el plan permite salir antes y tumbarse en tierra de nadie")
 	demo.drawer.close()
 
 	# Menú radial (modo toque): Infantería -> Avanzar
@@ -226,13 +232,22 @@ func _run() -> void:
 	# La hora cero: aviso, plan bloqueado, y la batalla deja cuerpos (solo se dibujan los que se ven)
 	demo.death_rate = 4000.0
 	var alive0: Dictionary = demo._shown_alive.duplicate()
-	var bodies0: int = demo.bodies.body_count()  # los de la barrera de antes (los que aún caían se cuentan en alive0)
+	var bodies0: int = demo.bodies.body_count() - demo.messengers.bodies_added  # los de la barrera de antes (los que aún caían se cuentan en alive0)
 	demo.comms.sim.run_until(Battle.ZERO_HOUR + 1800)
 	demo._clock = float(demo.comms.sim.now)
 	for k in 12:
 		await process_frame
 	check(demo.battle.started and demo._was_started and demo._toast.visible, "a la hora cero suenan los silbatos y se avisa")
-	check(lift_btn.disabled and demo._plan_locked.visible, "pasada la hora cero el plan queda bloqueado")
+	check(lift_btn.disabled and lie_btn.disabled and demo._plan_locked.visible, "pasada la hora cero el plan queda bloqueado")
+	check(demo._inbox_seen == demo.comms.inbox.size(), "cada informe nuevo se revisa por si hay que avisar")
+	demo.set_speed(3)
+	demo.comms.inbox.append({"kind": &"pinned", "unit": &"bn1", "received_at": demo.comms.sim.now, "observed_at": demo.comms.sim.now,
+		"channel": &"wire", "status": &"pinned", "strength": 500, "extra": {}, "pos": Vector2(1000, 200), "report_id": 99999, "updates_belief": false})
+	await process_frame
+	check(demo._speed == 2 and demo._toast.visible and demo._toast.text.contains(Strings.t("r_pinned")),
+		"una noticia grave a 60x se avisa en pantalla y frena el tiempo a 10x")
+	demo.set_speed(0)
+	check(demo.audio.played > 0, "la batalla suena (%d sonidos)" % demo.audio.played)
 	var shown_ok := true
 	var expected_bodies := 0
 	for id in demo._shown_alive:
@@ -241,7 +256,8 @@ func _run() -> void:
 			shown_ok = false
 		expected_bodies += int(ceil(alive0[id])) - int(ceil(demo._shown_alive[id]))
 	check(shown_ok and expected_bodies > 0, "los soldados dibujados siguen las bajas de la sim (%d caídos)" % expected_bodies)
-	check(demo.bodies.body_count() - bodies0 == expected_bodies, "cada soldado caído deja un cuerpo (%d de %d)" % [demo.bodies.body_count() - bodies0, expected_bodies])
+	var from_battle: int = demo.bodies.body_count() - demo.messengers.bodies_added - bodies0
+	check(from_battle == expected_bodies, "cada soldado caído deja un cuerpo (%d de %d; más %d corredores caídos)" % [from_battle, expected_bodies, demo.messengers.bodies_added])
 	var in_view := 0
 	for b: Dictionary in demo.bodies._order:
 		if demo.comms.point_visible(b["pos"]):
@@ -257,6 +273,10 @@ func _run() -> void:
 	await process_frame
 	var es: EndScreen = demo.end_screen
 	check(demo.battle.ended and es.visible and es.phase == "result" and demo._speed == 0, "al terminar el día se pausa y sale el resultado (%s)" % str(demo.battle.result.get("rating")))
+	es._show_phase("truth")
+	var truth := "\n".join(es.truth_lines())
+	check(es.phase == "truth" and truth.contains("06:15") and truth.contains(Strings.t("aa_never")),
+		"«Lo que de verdad pasó» muestra la línea cortada a las 06:15 que nunca se supo")
 	if not es.cases.is_empty():
 		es._show_phase("case")
 		for k in es.cases.size():

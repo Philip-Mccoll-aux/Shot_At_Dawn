@@ -16,6 +16,8 @@ var props := PropsView.new()
 var bodies := BodiesView.new()
 var fx := FxView.new()
 var fire := BattleFire.new()
+var audio := BattleAudio.new()
+var messengers := MessengersView.new()
 var end_screen := EndScreen.new()
 var radial := RadialMenu.new()
 var drawer := SideDrawer.new()
@@ -57,6 +59,13 @@ var _plan_locked := Label.new()
 var _end_shown := false
 var _was_started := false
 var _speed_buttons: Array[Button] = []
+var _inbox_seen: int = 0  # informes ya avisados
+var _end_phase: String = ""  # solo para capturas: fase de la pantalla final que se muestra
+var slow_on_news := true  # bajar de 60x a 10x cuando llega una noticia grave
+## Informes que se avisan en pantalla; los de SLOW_KINDS además frenan el tiempo.
+const NEWS_KINDS := [&"lying_out", &"pinned", &"routed", &"captured", &"assault_failed", &"friendly_fire",
+	&"counter_repulsed", &"crawled_back", &"casualties", &"line_check", &"rallied"]
+const SLOW_KINDS := [&"pinned", &"routed", &"captured", &"assault_failed", &"friendly_fire", &"counter_repulsed"]
 var _stats := false
 var _no_props := false  # solo para medir
 var _no_fx := false  # solo para medir
@@ -85,6 +94,11 @@ func _ready() -> void:
 	bodies.setup(world.height, world.height_tex, world.rect)
 	bodies.visible_filter = func(p: Vector2) -> bool: return comms.point_visible(p)
 	add_child(bodies)
+	messengers.comms = comms
+	messengers.bodies = bodies
+	messengers.visible_filter = func(p: Vector2) -> bool: return comms.point_visible(p)
+	messengers.setup(world.height_tex, world.rect, AssetRegistry.get_mesh("british_infantry", 1))
+	add_child(messengers)
 	_body_rng.seed = 1916
 	_build_fx(layout)
 	hud.corner = PerfHud.HudCorner.BOTTOM_CENTER
@@ -391,6 +405,8 @@ func _build_fx(layout: Dictionary) -> void:
 	for e: Dictionary in layout["howitzer"]:
 		fire.guns.append({"pos": e["pos"], "yaw": e["yaw"], "heavy": true})
 	add_child(fire)
+	add_child(audio)
+	fire.audio = audio
 	world.quality_changed.connect(_apply_fx_quality)
 	_apply_fx_quality(world.tier)
 
@@ -474,7 +490,10 @@ func _process(delta: float) -> void:
 	world.camera.external_pan = joystick.value
 	fire.active = _speed > 0 and world.camera.level > 0 and not _no_fx  # el fuego se ve en batalla y escaramuza
 	_check_milestones()
+	_check_news()
+	_update_drumfire()
 	_sync_world(delta)
+	messengers.sync(_clock)
 	bodies.flush()
 	_wire_timer -= delta
 	if _wire_timer <= 0.0:
@@ -513,6 +532,7 @@ func _check_milestones() -> void:
 	if battle.started and not _was_started:
 		_was_started = true
 		show_toast(Strings.t("zero_toast"))
+		audio.whistles(_whistle_points())
 		if _speed > 1:
 			set_speed(1)
 		_refresh_plan()
@@ -527,7 +547,53 @@ func _check_milestones() -> void:
 		drawer.close()
 		_toast_left = 0.0
 		_toast.visible = false
-		end_screen.show_result(battle.result, names, 1916)
+		var unit_names := {}
+		for id in comms.units:
+			unit_names[id] = comms.units[id]["name"]
+		end_screen.show_result(battle.result, names, 1916, AfterAction.timeline(battle), AfterAction.losses_summary(comms), unit_names)
+		if _end_phase != "":
+			end_screen._show_phase(_end_phase)
+
+
+## Silbatos a lo largo de las trincheras británicas que el jugador tiene cerca.
+func _whistle_points() -> Array:
+	var out: Array = []
+	var focus := Vector2(world.camera.focus.x, world.camera.focus.z)
+	for sid in battle.sectors:
+		var s: Dictionary = battle.sectors[sid]
+		for k in 4:
+			var p := Vector2(float(s["brit_x"]), lerpf(float(s["z0"]), float(s["z1"]), (k + 0.5) / 4.0))
+			if p.distance_to(focus) < 2500.0:
+				out.append(_ground(p, 1.5))
+	return out
+
+
+## El retumbar de fondo: el bombardeo de una semana, la contrabatería, y la batalla a lo lejos.
+func _update_drumfire() -> void:
+	var d := 0.08
+	if _speed == 0 or battle.ended:
+		d = 0.0
+	else:
+		for sid in battle.sectors:
+			if battle.barrage_active(sid):
+				d = 1.0
+		if d < 1.0 and battle.counter_barrage_active():
+			d = 0.5 if comms.sim.now < Battle.ZERO_HOUR + Battle.COUNTER_STRONG else 0.25
+	audio.drumfire = d * (0.5 if world.camera.level == 0 else 1.0)
+
+
+## Avisa de los informes importantes que acaban de llegar y, si son graves, frena el tiempo para reaccionar.
+func _check_news() -> void:
+	while _inbox_seen < comms.inbox.size():
+		var r: Dictionary = comms.inbox[_inbox_seen]
+		_inbox_seen += 1
+		if not r["kind"] in NEWS_KINDS:
+			continue
+		var name: String = comms.units[r["unit"]]["name"]
+		var body := ReportTray.report_text(comms, r).split("\n")[0]
+		show_toast(body if name in body else "%s — %s" % [name, body], 5.0)
+		if slow_on_news and _speed == 3 and battle.started and r["kind"] in SLOW_KINDS:
+			set_speed(2)
 
 
 func set_speed(i: int) -> void:
@@ -892,6 +958,19 @@ func _build_drawer_contents() -> void:
 		jb.text = Strings.t("on") if on else Strings.t("off"))
 	jrow.add_child(jb)
 	sbox.add_child(jrow)
+	for pair in [["set_sound", func(on: bool) -> void: audio.set_enabled(on)], ["set_slow", func(on: bool) -> void: slow_on_news = on]]:
+		var row := HBoxContainer.new()
+		var lab := Label.new()
+		_tr.append([lab, pair[0]])
+		row.add_child(lab)
+		var tb := _btn(Strings.t("on"), func() -> void: pass, true, null, 80.0)
+		tb.button_pressed = true
+		var cb: Callable = pair[1]
+		tb.toggled.connect(func(on: bool) -> void:
+			cb.call(on)
+			tb.text = Strings.t("on") if on else Strings.t("off"))
+		row.add_child(tb)
+		sbox.add_child(row)
 	var qrow := HBoxContainer.new()
 	var ql := Label.new()
 	_tr.append([ql, "set_quality"])
@@ -921,7 +1000,10 @@ func _build_drawer_contents() -> void:
 
 
 func _build_plan_tab() -> void:
-	_plan_box.add_theme_constant_override("separation", 8)
+	_plan_box.add_theme_constant_override("separation", 6)
+	var pt := Theme.new()
+	pt.default_font_size = 18  # el plan tiene muchas filas: letra algo menor para que quepa en 720 px
+	_plan_box.theme = pt
 	var title := Label.new()
 	title.add_theme_font_size_override("font_size", 22)
 	_tr.append([title, "plan_title"])
@@ -937,7 +1019,7 @@ func _build_plan_tab() -> void:
 			var tt: int = t
 			var b := _btn(Strings.clock(tt).substr(0, 5) if tt % 60 == 0 else Strings.clock(tt), func() -> void:
 				comms.command(&"plan_lift", {"sector": sector, "t": tt})
-				_refresh_plan(), true, g, 84.0, 52.0)
+				_refresh_plan(), true, g, 84.0, 46.0)
 			b.set_meta("lift", [sector, tt])
 			_plan_widgets.append(b)
 			row.add_child(b)
@@ -950,7 +1032,7 @@ func _build_plan_tab() -> void:
 		if not comms.is_friendly(id):
 			continue
 		var uid: StringName = id
-		var b := _btn(comms.units[id]["name"], func() -> void: pass, true, null, 130.0, 52.0)
+		var b := _btn(comms.units[id]["name"], func() -> void: pass, true, null, 130.0, 46.0)
 		b.toggled.connect(func(on: bool) -> void:
 			comms.command(&"plan_assault", {"unit": uid, "on": on})
 			_refresh_plan())
@@ -958,6 +1040,24 @@ func _build_plan_tab() -> void:
 		_plan_widgets.append(b)
 		arow.add_child(b)
 	_plan_box.add_child(arow)
+	var ll := Label.new()
+	ll.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ll.custom_minimum_size = Vector2(430, 0)
+	_tr.append([ll, "plan_lie_out"])
+	_plan_box.add_child(ll)
+	var lrow := HBoxContainer.new()
+	for id in comms.units:
+		if not comms.is_friendly(id):
+			continue
+		var uid: StringName = id
+		var b := _btn(comms.units[id]["name"], func() -> void: pass, true, null, 130.0, 46.0)
+		b.toggled.connect(func(on: bool) -> void:
+			comms.command(&"plan_lie_out", {"unit": uid, "on": on})
+			_refresh_plan())
+		b.set_meta("lie_out", uid)
+		_plan_widgets.append(b)
+		lrow.add_child(b)
+	_plan_box.add_child(lrow)
 	_plan_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_plan_info.custom_minimum_size = Vector2(430, 0)
 	_plan_box.add_child(_plan_info)
@@ -965,14 +1065,20 @@ func _build_plan_tab() -> void:
 	_plan_locked.custom_minimum_size = Vector2(430, 0)
 	_tr.append([_plan_locked, "plan_locked"])
 	_plan_box.add_child(_plan_locked)
+	_plan_info.add_theme_font_size_override("font_size", 16)
+	var brow := HBoxContainer.new()
 	var start := _tr_btn("plan_start", func() -> void:
 		set_speed(3)
-		drawer.close(), false, null, 430.0, 56.0)
+		drawer.close(), false, null, 250.0, 52.0)
 	start.set_meta("plan_start", true)
+	start.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_plan_widgets.append(start)
-	_plan_box.add_child(start)
-	_plan_box.add_child(_tr_btn("plan_end_day", func() -> void:
-		comms.command(&"end_day", {}), false, null, 430.0, 56.0))
+	brow.add_child(start)
+	var stop := _tr_btn("plan_end_day", func() -> void:
+		comms.command(&"end_day", {}), false, null, 196.0, 52.0)
+	stop.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	brow.add_child(stop)
+	_plan_box.add_child(brow)
 
 
 ## Pone los botones del plan como está el plan en la sim (y los bloquea pasada la hora cero).
@@ -984,6 +1090,10 @@ func _refresh_plan() -> void:
 		if b.has_meta("lift"):
 			var m: Array = b.get_meta("lift")
 			b.set_pressed_no_signal(int(battle.sectors[m[0]]["lift_at"]) == int(m[1]))
+		elif b.has_meta("lie_out"):
+			var lid: StringName = b.get_meta("lie_out")
+			b.disabled = locked or comms.sim.now >= Battle.LIE_OUT_AT
+			b.set_pressed_no_signal(bool(battle.plan["lie_out"].get(lid, false)))
 		elif b.has_meta("assault"):
 			var uid: StringName = b.get_meta("assault")
 			b.set_pressed_no_signal(bool(battle.plan["assault"].get(uid, comms.units[uid].get("assault", false))))
@@ -1031,6 +1141,7 @@ func _refresh_level() -> void:
 	props.visible = world.camera.level > 0 and not _no_props  # en el mapa solo hay símbolos
 	bodies.visible = world.camera.level > 0 and not _no_props
 	fx.visible = world.camera.level > 0 and not _no_fx
+	messengers.visible = world.camera.level > 0
 
 
 func _refresh_card() -> void:
@@ -1137,6 +1248,8 @@ func _parse_test_args() -> void:
 			fire.step(0.05)
 			fx.now += 0.05
 			t += 0.05
+	if a.has("nosound"):
+		audio.set_enabled(false)
 	if a.has("nofx"):
 		_no_fx = true  # para medir cuánto cuestan el humo y los fogonazos
 		fx.visible = false
@@ -1153,6 +1266,8 @@ func _parse_test_args() -> void:
 		if _speed == 0:
 			set_speed(1)  # la medición incluye la sim y el fuego en marcha
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	if a.has("endphase"):
+		_end_phase = a["endphase"]
 	if a.has("briefing"):
 		_briefing.visible = true  # para capturar la orden de operaciones
 	if a.has("speed"):

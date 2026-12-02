@@ -40,6 +40,12 @@ var observers: Array = []
 var speed_factor: Callable = func(_id: StringName, _pos: Vector2) -> float: return 1.0
 ## Comandos que añaden otros módulos (la batalla): nombre -> Callable(args).
 var command_handlers: Dictionary = {}
+## Quién va a pie por el campo con un mensaje o a revisar una línea (solo para dibujarlo; la sim ya decidió
+## si llega). {kind: runner|patrol, unit, from, to, depart, arrive, lost, stop_at (-1 o hasta cuándo se queda)}
+var transit: Array = []
+## Lo que pasó con las comunicaciones, lo supiera o no el jugador (para el balance final):
+## {t, kind: line_cut|line_repaired|msg_lost|patrol_lost, unit, ...}
+var history: Array = []
 
 var _next_id: int = 1
 
@@ -56,6 +62,11 @@ func _init(sim_: Simulation) -> void:
 	sim.on(&"line_checked", _on_line_checked)
 	sim.on(&"unit_hit", _on_unit_hit)
 	sim.on(&"move_step", _on_move_step)
+	sim.on(&"msg_lost", func(_s: Simulation, d: Dictionary) -> void:
+		history.append({"t": sim.now, "kind": &"msg_lost", "unit": d.get("unit", &""), "what": d["what"], "reason": d["reason"]}))
+	sim.on(&"patrol_lost", func(_s: Simulation, d: Dictionary) -> void:
+		lines[d["unit"]]["repairing"] = false
+		history.append({"t": sim.now, "kind": &"patrol_lost", "unit": d["unit"]}))
 	observers = [{"pos": hq_pos, "radius": VISION_RADIUS}]
 
 
@@ -106,6 +117,27 @@ func start() -> void:
 
 
 # ------------------------------------------------------------------ consultas
+
+## Dónde va (o dónde quedó) alguien de `transit` en el instante `t`. Un corredor perdido cae a mitad de
+## camino (dónde exactamente es cosmético, sale de un hash: no gasta azar de la sim).
+static func transit_pos(m: Dictionary, t: float) -> Vector2:
+	var span := maxf(float(m["arrive"]) - float(m["depart"]), 1.0)
+	var f := clampf((t - float(m["depart"])) / span, 0.0, 1.0)
+	if m["lost"]:
+		f = minf(f, transit_fall_fraction(m))
+	return (m["from"] as Vector2).lerp(m["to"], f)
+
+
+static func transit_fall_fraction(m: Dictionary) -> float:
+	return 0.25 + 0.6 * fposmod(float(m["depart"]) * 0.618034 + (m["from"] as Vector2).x * 0.0137, 1.0)
+
+
+## Instante en que cae (si se pierde) o en que termina su recorrido.
+static func transit_end(m: Dictionary) -> float:
+	if m["lost"]:
+		return float(m["depart"]) + (float(m["arrive"]) - float(m["depart"])) * transit_fall_fraction(m)
+	return maxf(float(m["arrive"]), float(m["stop_at"]))
+
 
 ## `t` puede ser fraccionario para que la vista se mueva con fluidez.
 func position_of(unit_id: StringName, t: float) -> Vector2:
@@ -206,7 +238,7 @@ func _issue_order(unit_id: StringName, kind: StringName, channel: StringName, at
 		else:
 			sim.schedule(0, &"msg_lost", {"what": &"order", "reason": &"line_cut", "unit": unit_id})
 	else:
-		_send_by_runner(&"order_arrive", payload, hq_pos.distance_to(position_of(unit_id, sim.now)))
+		_send_by_runner(&"order_arrive", payload, hq_pos, position_of(unit_id, sim.now))
 
 
 func _dispatch_patrol(unit_id: StringName) -> void:
@@ -216,9 +248,15 @@ func _dispatch_patrol(unit_id: StringName) -> void:
 	ln["repairing"] = true
 	var travel := int(ceil(float(ln["length"]) / PATROL_SPEED))
 	# Una sola tirada, siempre: el orden del RNG no depende del estado de la línea.
-	if sim.rng.chance(PATROL_LOSS):
+	var lost := sim.rng.chance(PATROL_LOSS)
+	var home: Vector2 = units[unit_id]["home"]
+	var bf: float = ln["break_fraction"]
+	# La patrulla recorre la línea; si está cortada, se queda reparando en la rotura.
+	var dest := hq_pos.lerp(home, bf) if not ln["intact"] and bf >= 0.0 else home
+	transit.append({"kind": &"patrol", "unit": unit_id, "from": hq_pos, "to": dest, "depart": sim.now,
+		"arrive": sim.now + travel, "lost": lost, "stop_at": sim.now + travel + (REPAIR_WORK if not ln["intact"] else 0)})
+	if lost:
 		sim.schedule(travel, &"patrol_lost", {"unit": unit_id})
-		ln["repairing"] = false
 	else:
 		sim.schedule(travel, &"patrol_arrive", {"unit": unit_id})
 
@@ -231,12 +269,16 @@ func _take_id() -> int:
 	return i
 
 
-func _send_by_runner(arrive_event: StringName, payload: Dictionary, distance: float) -> void:
+func _send_by_runner(arrive_event: StringName, payload: Dictionary, from: Vector2, to: Vector2) -> void:
+	var distance := from.distance_to(to)
 	var delay: int = maxi(RUNNER_MIN_DELAY, int(ceil(distance / RUNNER_SPEED)))
 	var p_loss := minf(RUNNER_LOSS_BASE + RUNNER_LOSS_PER_KM * distance / 1000.0, RUNNER_LOSS_MAX)
 	var p := payload.duplicate()
 	p["channel"] = &"runner"
-	if sim.rng.chance(p_loss):
+	var lost := sim.rng.chance(p_loss)
+	transit.append({"kind": &"runner", "unit": p.get("unit", &""), "from": from, "to": to, "depart": sim.now,
+		"arrive": sim.now + delay, "lost": lost, "stop_at": -1})
+	if lost:
 		sim.schedule(delay, &"msg_lost", {"what": arrive_event, "reason": &"runner_lost", "unit": p.get("unit", &"")})
 	else:
 		sim.schedule(delay, arrive_event, p)
@@ -267,7 +309,7 @@ func _send_report(unit_id: StringName, kind: StringName, extra: Dictionary, rout
 	elif routine:
 		pass  # silencio
 	else:
-		_send_by_runner(&"report_arrive", payload, hq_pos.distance_to(pos))
+		_send_by_runner(&"report_arrive", payload, pos, hq_pos)
 
 
 # ------------------------------------------------------------------ manejadores
@@ -403,8 +445,11 @@ func _on_report_arrive(_s: Simulation, d: Dictionary) -> void:
 
 func _on_line_cut(_s: Simulation, d: Dictionary) -> void:
 	var ln: Dictionary = lines[d["unit"]]
+	if not ln["intact"]:
+		return  # ya estaba cortada: sigue la primera rotura
 	ln["intact"] = false
 	ln["break_fraction"] = float(sim.rng.range_int(20, 80)) / 100.0
+	history.append({"t": sim.now, "kind": &"line_cut", "unit": d["unit"]})
 
 
 func _on_patrol_arrive(_s: Simulation, d: Dictionary) -> void:
@@ -421,6 +466,7 @@ func _on_line_repaired(_s: Simulation, d: Dictionary) -> void:
 	ln["intact"] = true
 	ln["repairing"] = false
 	ln["break_fraction"] = -1.0
+	history.append({"t": sim.now, "kind": &"line_repaired", "unit": id})
 	_send_line_report(id, true)
 	_send_report(id, &"sitrep", {}, true)
 

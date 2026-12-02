@@ -17,6 +17,8 @@ func check(cond: bool, name: String) -> void:
 func run() -> int:
 	test_fx_view()
 	test_battle_fire()
+	test_audio()
+	test_messengers()
 	test_quality_scaling()
 	completed = true
 	return failed
@@ -175,4 +177,74 @@ func test_battle_fire() -> void:
 	_run_fire(f6, fx6, 3000, 60.0)
 	check(f6.impacts < f1.impacts, "con menos cadencia cae menos (%d contra %d)" % [f6.impacts, f1.impacts])
 	for o in [fx1, fx2, fx3, fx4, fx5, fx6, f1, f2, f3, f4, f5, f6]:
+		o.free()
+
+
+func test_audio() -> void:
+	var a := BattleAudio.new()
+	var ok := true
+	for k in ["impact", "gun", "far", "mg", "whistle", "wind"]:
+		var w: AudioStreamWAV = a.streams.get(k)
+		if w == null or w.data.size() < 2000 or w.get_length() < 0.5 or w.get_length() > 5.0:
+			ok = false
+	check(ok, "los sonidos se sintetizan al arrancar, sin archivos (6, de 0,5 a 5 s)")
+	check(a.streams["wind"].loop_mode == AudioStreamWAV.LOOP_FORWARD and a.streams["impact"].loop_mode == AudioStreamWAV.LOOP_DISABLED,
+		"el viento es un bucle; los impactos no")
+	var w: AudioStreamWAV = a.streams["wind"]
+	var first := w.data.decode_s16(0)
+	var last := w.data.decode_s16(w.data.size() - 2)
+	check(absi(first - last) < 1500, "el bucle del viento no hace clic al volver al principio (%d)" % absi(first - last))
+	a.drumfire = 1.0
+	for k in 200:
+		a.step(0.05)
+	var with_barrage := a.played
+	a.drumfire = 0.0
+	for k in 200:
+		a.step(0.05)
+	check(with_barrage > 10 and a.played == with_barrage, "el retumbar de fondo suena con el bombardeo y calla sin él (%d)" % with_barrage)
+	a.set_enabled(false)
+	var p0 := a.played
+	a.impact(Vector3.ZERO)
+	a.drumfire = 1.0
+	a.step(5.0)
+	check(a.played == p0, "con el sonido apagado no suena nada")
+	# El fuego visible suena, y con o sin sonido se ve lo mismo
+	var b1 := DemoScenario.build_battle(1916)
+	var fx1 := FxView.new()
+	var f1 := _make_fire(fx1, b1)
+	var snd := BattleAudio.new()
+	f1.audio = snd
+	_run_fire(f1, fx1, 3000, 30.0)
+	var b2 := DemoScenario.build_battle(1916)
+	var fx2 := FxView.new()
+	var f2 := _make_fire(fx2, b2)
+	_run_fire(f2, fx2, 3000, 30.0)
+	check(snd.played >= f1.impacts and f1.impacts == f2.impacts and fx1.spawned_total == fx2.spawned_total,
+		"cada impacto suena, y el sonido no cambia lo que se ve (%d sonidos)" % snd.played)
+	for o in [a, snd, fx1, fx2, f1, f2]:
+		o.free()
+
+
+func test_messengers() -> void:
+	var c := DemoScenario.build(21, false)
+	var bodies := BodiesView.new()
+	var mv := MessengersView.new()
+	mv.comms = c
+	mv.bodies = bodies
+	mv.setup(null, Rect2(0, 0, 100, 100), BoxMesh.new())
+	for k in 12:
+		c.command(&"order", {"unit": &"bn2", "kind": &"hold", "channel": &"runner"})
+	mv.sync(30.0)
+	check(mv.shown == 12, "los corredores en camino se dibujan (%d)" % mv.shown)
+	mv.visible_filter = func(_p: Vector2) -> bool: return false
+	mv.sync(31.0)
+	check(mv.shown == 0, "fuera de la vista del jugador no se dibujan")
+	mv.visible_filter = func(_p: Vector2) -> bool: return true
+	var lost := c.transit.filter(func(m: Dictionary) -> bool: return m["lost"]).size()
+	mv.sync(5000.0)
+	check(mv.shown == 0 and mv.fallen == lost and bodies.body_count() == lost, "los que cayeron dejan su cuerpo; los demás llegaron (%d caídos de 12)" % lost)
+	c.command(&"patrol_line", {"unit": &"bn1"})
+	mv.sync(100.0)  # la patrulla salió en t=0 (la sim de esta prueba no avanza)
+	check(mv.shown == 2 or c.transit[-1]["lost"], "una patrulla son dos hombres")
+	for o in [mv, bodies]:
 		o.free()

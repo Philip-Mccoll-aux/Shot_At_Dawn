@@ -26,6 +26,8 @@ func run() -> int:
 	test_end()
 	test_balance()
 	test_discipline()
+	test_lie_out()
+	test_after_action()
 	completed = true
 	return failed
 
@@ -298,3 +300,55 @@ func test_discipline() -> void:
 	for i in 4:
 		st2 = Discipline.apply(st2, plain, &"absolve")
 	check("dc_pressure" in Discipline.outcome_keys(st2), "absolverlo todo pone al alto mando en contra")
+
+
+func test_lie_out() -> void:
+	var b := _b()
+	b.comms.command(&"plan_lie_out", {"unit": &"bn1", "on": true})
+	b.sim.run_until(Battle.LIE_OUT_AT - 10)
+	check(b.comms.position_of(&"bn1", b.sim.now).distance_to(b.comms.units[&"bn1"]["home"]) < 1.0, "antes de las 07:15 los que salen antes siguen en la trinchera")
+	b.comms.command(&"plan_lie_out", {"unit": &"bn2", "on": true})
+	b.sim.run_until(Battle.LIE_OUT_AT + 1)
+	b.comms.command(&"plan_lie_out", {"unit": &"bn3", "on": true})
+	check(not b.plan["lie_out"].get(&"bn3", false), "a partir de las 07:15 ya no se puede mandar salir antes")
+	b.sim.run_until(Battle.ZERO_HOUR - 1)
+	var p := b.comms.position_of(&"bn1", b.sim.now)
+	check(p.distance_to(b.lie_out_point(&"bn1")) < 1.0 and b.comms.units[&"bn1"]["status"] == &"holding",
+		"a la hora cero el 1st Bn está tumbado en tierra de nadie (%.0f m)" % p.x)
+	check(b.comms.units[&"bn1"]["start_strength"] - b.comms.units[&"bn1"]["strength"] < 40, "tumbados bajo la barrera apenas tienen bajas")
+	# Solo con el plan (sin órdenes durante la batalla): barrera tardía, salir antes y la reserva al silbato
+	var holds := 0
+	for seed_value in [1916, 7, 42, 99]:
+		var d := _b(seed_value)
+		for sid in [&"s1", &"s2"]:
+			d.comms.command(&"plan_lift", {"sector": sid, "t": 5700})
+		d.comms.command(&"plan_lie_out", {"unit": &"bn1", "on": true})
+		d.comms.command(&"plan_assault", {"unit": &"bn3", "on": true})
+		d.sim.run_until(Battle.DAY_END + 1)
+		if d.sectors[&"s1"]["captured"]:
+			holds += 1
+	check(holds >= 3, "equilibrio: un buen plan, sin más órdenes, sostiene el sector 1 (%d de 4)" % holds)
+
+
+func test_after_action() -> void:
+	var b := _b()
+	b.sim.run_until(Battle.DAY_END + 1)
+	var rows := AfterAction.timeline(b)
+	var sorted := true
+	for k in range(1, rows.size()):
+		if rows[k]["t"] < rows[k - 1]["t"]:
+			sorted = false
+	check(not rows.is_empty() and rows.size() <= AfterAction.MAX_ROWS and sorted, "la cronología sale ordenada por hora (%d filas)" % rows.size())
+	var cut := rows.filter(func(r: Dictionary) -> bool: return r["kind"] == &"line_cut" and r["unit"] == &"bn2")
+	check(cut.size() == 1 and cut[0]["t"] == 900 and cut[0]["learned_at"] == -1, "el corte de la línea del 2nd Bn aparece, y sin patrulla nunca se supo")
+	var zero := rows.filter(func(r: Dictionary) -> bool: return r["kind"] == &"zero_hour" and r["unit"] == &"bn1")
+	check(zero.size() == 1 and zero[0]["learned_at"] >= Battle.ZERO_HOUR and zero[0]["learned_at"] <= Battle.ZERO_HOUR + 10 and zero[0]["via"] == &"wire",
+		"la salida del 1st Bn se supo enseguida por la línea")
+	var known_ok := true
+	for r: Dictionary in rows:
+		if r["learned_at"] >= 0 and r["learned_at"] < r["t"]:
+			known_ok = false
+	check(known_ok, "nada se sabe antes de que ocurra")
+	var lossum := AfterAction.losses_summary(b.comms)
+	check(lossum.has("runners_lost") and lossum["runners_lost"] + lossum["wire_lost"] == b.comms.history.filter(func(h: Dictionary) -> bool: return h["kind"] == &"msg_lost").size(),
+		"el recuento de mensajes perdidos cuadra con el registro (%s)" % str(lossum))

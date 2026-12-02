@@ -22,11 +22,15 @@ var fired: int = 0
 var impacts: int = 0
 var counter_impacts: int = 0
 var mg_flashes: int = 0
+## Opcional: lo que se ve también suena (azar aparte: con o sin sonido, lo que se ve es lo mismo).
+var audio: BattleAudio
 
 var _rng := RandomNumberGenerator.new()
 var _timers: Dictionary = {}
 var _counter_timer: float = 0.5
 var _mg_timer: float = 0.2
+var _mg_sound: Dictionary = {}  # sector -> segundos hasta la próxima ráfaga audible
+var _snd_rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
@@ -58,6 +62,8 @@ func step(delta: float) -> void:
 				if _near_camera(p):
 					fx.shell_burst(_ground(p))
 					impacts += 1
+					if audio != null:
+						audio.impact(_ground(p))
 				if not guns.is_empty() and _rng.randf() < 0.6:
 					var g: Dictionary = guns[_rng.randi_range(0, guns.size() - 1)]
 					if _near_camera(g["pos"]):
@@ -65,6 +71,8 @@ func step(delta: float) -> void:
 						var heavy: bool = g.get("heavy", false)
 						fx.muzzle_blast(_ground(g["pos"]) + fwd * (1.8 if heavy else 2.3) + Vector3(0, 1.7 if heavy else 1.4, 0), fwd, heavy)
 						fired += 1
+						if audio != null:
+							audio.gun(_ground(g["pos"]), heavy)
 	if battle.counter_barrage_active():
 		_counter_timer -= delta
 		if _counter_timer <= 0.0:
@@ -76,6 +84,17 @@ func step(delta: float) -> void:
 			if _near_camera(p):
 				fx.shell_burst(_ground(p))
 				counter_impacts += 1
+				if audio != null:
+					audio.impact(_ground(p))
+	if audio != null and battle.started:
+		for sid in battle.sectors:
+			_mg_sound[sid] = float(_mg_sound.get(sid, 0.0)) - delta
+			if _mg_sound[sid] <= 0.0 and battle.german_firing(sid):
+				_mg_sound[sid] = _snd_rng.randf_range(0.9, 1.8)
+				var gp: Vector2 = battle.comms.position_of(battle.sectors[sid]["german"], battle.sim.now)
+				var sp := gp + Vector2(0.0, _snd_rng.randf_range(-80.0, 80.0))
+				if _near_camera(sp):
+					audio.mg(_ground(sp, 1.3))
 	_mg_timer -= delta
 	if _mg_timer <= 0.0:
 		_mg_timer = _rng.randf_range(0.08, 0.2)
