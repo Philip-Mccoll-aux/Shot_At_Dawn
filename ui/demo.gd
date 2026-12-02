@@ -14,6 +14,7 @@ var joystick := VirtualJoystick.new()
 var tray := ReportTray.new()
 var props := PropsView.new()
 var bodies := BodiesView.new()
+var scorch := ScorchView.new()
 var dying := DyingView.new()
 var crows := CrowsView.new()
 var fx := FxView.new()
@@ -119,6 +120,9 @@ func _ready() -> void:
 	bodies.setup(world.height, world.height_tex, world.rect)
 	bodies.visible_filter = func(p: Vector2) -> bool: return comms.point_visible(p)
 	add_child(bodies)
+	scorch.setup(world.height_tex, world.rect)
+	add_child(scorch)
+	fire.scorch = scorch
 	dying.setup(world.height)
 	dying.on_settled = func(side: StringName, p: Vector2, yaw: float) -> void: bodies.add_body(side, p, yaw)
 	add_child(dying)
@@ -1603,6 +1607,7 @@ func _refresh_all() -> void:
 func _refresh_level() -> void:
 	_level_label.text = Strings.t("lvl_%d" % world.camera.level)
 	props.visible = world.camera.level > 0 and not _no_props  # en el mapa solo hay símbolos
+	scorch.visible = world.camera.level > 0 and not _no_props
 	bodies.visible = world.camera.level > 0 and not _no_props
 	dying.visible = bodies.visible
 	fx.visible = world.camera.level > 0 and not _no_fx

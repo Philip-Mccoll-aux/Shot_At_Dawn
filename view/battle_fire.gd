@@ -19,6 +19,7 @@ var guns: Array[Dictionary] = []  # {pos, yaw, heavy}
 var active := true
 var rate: float = 1.0
 var fired: int = 0
+var scorch: ScorchView
 var impacts: int = 0
 var counter_impacts: int = 0
 var mg_flashes: int = 0
@@ -65,6 +66,8 @@ func step(delta: float) -> void:
 				var p := Vector2(float(s["german_x"]) + _rng.randf_range(-35.0, 15.0), _rng.randf_range(float(s["z0"]), float(s["z1"])))
 				if _near_camera(p):
 					fx.shell_burst(_ground(p))
+					if scorch != null:
+						scorch.add_mark(p, 5.0)
 					impacts += 1
 					if audio != null:
 						audio.impact(_ground(p))
@@ -100,6 +103,8 @@ func step(delta: float) -> void:
 			var p := Vector2(_rng.randf_range(float(s["brit_x"]) - 30.0, float(s["german_x"]) - 110.0), _rng.randf_range(float(s["z0"]), float(s["z1"])))
 			if _near_camera(p):
 				fx.shell_burst(_ground(p))
+				if scorch != null:
+					scorch.add_mark(p, 5.0)
 				counter_impacts += 1
 				if audio != null:
 					audio.impact(_ground(p))

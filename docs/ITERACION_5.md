@@ -87,3 +87,4 @@ calidad Alta; **146 y 63 k en calidad Baja**, que ahora acorta el alcance de los
 - Aclaración: el plan sin tocar nada (semillas 1916, 7 y 42) no toma ningún sector (24 % de bajas); la fila "defecto" de arriba ya levanta la barrera en 5550 s en todos los sectores, de ahí que tome 2.
 - El avance del relevo llega al jugador como informe (`support_up`), con su retraso de comunicaciones.
 - Modelos: Brodie con ala, cantimplora y pala (británicos); visera del Stahlhelm, bolsa de pan y estuche antigás (alemanes). Presupuesto LOD0 190 -> 230 triángulos (218 y 214 usados).
+- Marcas de impacto: cada obús cerca de la cámara deja una mancha oscura persistente (ScorchView, 260 en anillo, un solo MultiMesh).
