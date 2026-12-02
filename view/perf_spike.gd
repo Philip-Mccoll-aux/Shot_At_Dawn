@@ -6,7 +6,7 @@ extends Node3D
 ## (en la Pi usar --tier=0 para calidad Baja). Escribe un informe en user://perf_report.json.
 
 const FORMATIONS := 10
-const SOLDIERS_PER_FORMATION := 200  # 10 x 200 = 2000 soldados a calidad Alta
+const SOLDIERS_PER_FORMATION := 200  # 10 x 200 = 2000 soldados; con --soldiers mayor se crean más formaciones
 
 var world := WorldView.new()
 var hud := PerfHud.new()
@@ -32,6 +32,8 @@ func _ready() -> void:
 	if args.has("far"): world.overrides["far"] = float(args["far"])
 	if args.has("fog"): world.overrides["fog"] = float(args["fog"])
 	if args.has("asset"): _asset_key = args["asset"]
+	if args.has("lodsw"): world.crowd.lod_switch = float(args["lodsw"])
+	if args.has("flat"): world.crowd.use_height = args["flat"] != "1"
 	if args.has("blob"): world.overrides["blob"] = args["blob"] == "1"
 	if args.has("soldiers"): _soldiers_override = int(args["soldiers"])
 	add_child(world)
@@ -49,6 +51,10 @@ func _ready() -> void:
 	_apply_density()
 	if args.has("perf-run"):
 		_perf_seconds = float(args["perf-run"])
+		# Sin vsync para no medir en escalones de 16,7 ms ni topar en 60 fps (si el sistema lo permite).
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	# El reloj de la medición arranca cuando el mundo ya está construido, no antes.
+	_start_ms = Time.get_ticks_msec()
 	if args.has("shot"):
 		_shot_path = args["shot"]
 	if args.has("dist"):
@@ -76,12 +82,18 @@ func _parse_args() -> Dictionary:
 	return out
 
 
+func _formation_count() -> int:
+	if _soldiers_override > 0:
+		return maxi(FORMATIONS, int(ceil(_soldiers_override / float(SOLDIERS_PER_FORMATION))))
+	return FORMATIONS
+
+
 func _spawn() -> void:
-	for f in FORMATIONS:
+	for f in _formation_count():
 		var mmi := world.crowd.add_formation(SOLDIERS_PER_FORMATION, 2.2, 25, Color.WHITE, true, _asset_key)
 		_forms.append({
 			"node": mmi,
-			"start": Vector2(300 + 90 * f, -400 + 80 * f),
+			"start": Vector2(300 + 90 * (f % 10), -400 + 80 * (f % 10) + 40 * (f / 10)),
 			"dir": Vector2(1, 0.15).normalized(),
 			"phase": f * 37.0,
 		})
@@ -93,7 +105,7 @@ func _apply_density() -> void:
 	for f in _forms:
 		var n := int(SOLDIERS_PER_FORMATION * mult)
 		if _soldiers_override >= 0:
-			n = mini(_soldiers_override / FORMATIONS, SOLDIERS_PER_FORMATION)
+			n = mini(_soldiers_override / _forms.size(), SOLDIERS_PER_FORMATION)
 		CrowdView.set_alive(f["node"], n)
 		_soldiers += n
 

@@ -11,6 +11,8 @@ uniform vec2 terrain_origin = vec2(0.0);
 uniform vec2 terrain_size = vec2(1000.0);
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float walk = 0.0; // 0 = parado, 1 = camina
+uniform float use_height = 1.0; // 0 = sin leer la textura de alturas (solo para medir su coste)
+uniform float flat_height = 60.0;
 uniform float gain = 1.7; // compensa la luz tenue de la escena para que el caqui se lea a distancia
 
 varying vec3 v_color;
@@ -19,7 +21,7 @@ varying float v_var;
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	vec2 uv = (origin.xz - terrain_origin) / terrain_size;
-	float h = textureLod(height_tex, uv, 0.0).r;
+	float h = use_height > 0.5 ? textureLod(height_tex, uv, 0.0).r : flat_height;
 	float id = float(INSTANCE_ID);
 	float phase = TIME * 6.0 + id * 1.7;
 	float leg = smoothstep(0.85, 0.1, VERTEX.y);

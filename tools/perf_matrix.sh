@@ -23,14 +23,15 @@ run() {
     echo "$out" | grep -iE "error|shader" | head -5 | sed 's/^/    /'
   fi
 }
-run "base Low (2000 sold.)"  --tier=0
-run "Low + sombras"          --tier=0 --shadows=1
-run "Low + escala 1.0"       --tier=0 --scale=1.0
-run "Low + escala 0.5"       --tier=0 --scale=0.5
+run "base Low (2000 sold.)"   --tier=0
+run "Low + sombras reales"    --tier=0 --shadows=1
+run "Low + escala 1.0"        --tier=0 --scale=1.0
+run "Low + escala 0.5"        --tier=0 --scale=0.5
 run "Low + sin sombras falsas" --tier=0 --blob=0
-run "Low + escala 0.85"      --tier=0 --scale=0.85
-run "Low + 3000 soldados"    --tier=0 --soldiers=3000
-run "Low + 0 soldados"       --tier=0 --soldiers=0
-run "Low + lod0 900 m"       --tier=0 --lod0=900
-run "Low + horizonte 3500 m" --tier=0 --far=3500
-run "Low + sin niebla"       --tier=0 --fog=0
+run "Low + 0 soldados"        --tier=0 --soldiers=0
+run "Low + 1000 soldados"     --tier=0 --soldiers=1000
+run "Low + 3000 soldados"     --tier=0 --soldiers=3000
+run "Low + cambio LOD a 80 m" --tier=0 --lodsw=80
+run "Low + cambio LOD a 30 m" --tier=0 --lodsw=30
+run "Low + sin leer altura"   --tier=0 --flat=1
+run "Low + terreno 900 m"     --tier=0 --lod0=900

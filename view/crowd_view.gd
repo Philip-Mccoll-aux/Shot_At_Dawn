@@ -7,7 +7,7 @@ extends Node3D
 
 const SHADER := preload("res://view/crowd.gdshader")
 const SHADOW := preload("res://view/crowd_shadow.gdshader")
-const LOD_SWITCH := 160.0  # metros a los que se cambia al modelo simple
+const LOD_SWITCH := 160.0  # metros por defecto a los que se cambia al modelo simple
 const SHADOW_RANGE := 200.0  # metros hasta los que se dibuja la sombra falsa
 
 var _height_tex: Texture2D
@@ -16,6 +16,10 @@ var _rect: Rect2
 var men_per_soldier: int = 4
 ## Sombras falsas bajo cada soldado (barato). Las reales no caben en la Pi.
 var blob_shadows := true
+## Distancia de cambio al modelo simple; se puede ajustar antes de crear formaciones.
+var lod_switch: float = LOD_SWITCH
+## Solo para medir: false desactiva la lectura de altura en el shader.
+var use_height := true
 
 var _forms: Array[Node3D] = []
 var _shadow_mesh: ArrayMesh
@@ -69,15 +73,16 @@ func add_formation(count: int, spacing: float, columns: int, tint: Color, walkin
 		mat.set_shader_parameter("terrain_size", _rect.size)
 		mat.set_shader_parameter("tint", tint)
 		mat.set_shader_parameter("walk", 1.0 if walking else 0.0)
+		mat.set_shader_parameter("use_height", 1.0 if use_height else 0.0)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.material_override = mat
 		mmi.extra_cull_margin = 80.0  # el shader sube las instancias sobre el suelo
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if lod == 0:
-			mmi.visibility_range_end = LOD_SWITCH
+			mmi.visibility_range_end = lod_switch
 		else:
-			mmi.visibility_range_begin = LOD_SWITCH
+			mmi.visibility_range_begin = lod_switch
 		form.add_child(mmi)
 	form.add_child(_make_shadow(transforms, count))
 	add_child(form)
