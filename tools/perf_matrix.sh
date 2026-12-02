@@ -10,11 +10,13 @@ run() {
   "$GODOT" --path . res://scenes/perf_spike.tscn -- --perf-run="$SECS" "$@" 2>&1 \
     | grep '^PERF' | sed -E 's/.*"avg_fps":([0-9.]+).*"p95_frame_ms":([0-9.]+).*"scale_applied":([0-9.]+).*"worst_frame_ms":([0-9.]+).*/fps \1  p95 \2 ms  peor \4 ms  (escala \3)/'
 }
-run "base Low"               --tier=0
+run "base Low (2000 sold.)"  --tier=0
 run "Low + sombras"          --tier=0 --shadows=1
 run "Low + escala 1.0"       --tier=0 --scale=1.0
 run "Low + escala 0.5"       --tier=0 --scale=0.5
-run "Low + 2000 soldados"    --tier=0 --soldiers=2000
+run "Low + sin sombras falsas" --tier=0 --blob=0
+run "Low + escala 0.85"      --tier=0 --scale=0.85
+run "Low + 3000 soldados"    --tier=0 --soldiers=3000
 run "Low + 0 soldados"       --tier=0 --soldiers=0
 run "Low + lod0 900 m"       --tier=0 --lod0=900
 run "Low + horizonte 3500 m" --tier=0 --far=3500

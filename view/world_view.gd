@@ -4,9 +4,11 @@ extends Node3D
 
 ## Niveles de calidad (hipótesis para la Raspberry Pi 4B; se ajustan con el spike).
 const TIERS := [
-	{"name": "Low", "lod0": 350.0, "far": 1500.0, "fog": 0.0009, "shadows": false, "scale": 0.75, "soldier_mult": 0.4},
-	{"name": "Medium", "lod0": 600.0, "far": 2600.0, "fog": 0.0006, "shadows": false, "scale": 1.0, "soldier_mult": 0.7},
-	{"name": "High", "lod0": 900.0, "far": 3500.0, "fog": 0.0004, "shadows": true, "scale": 1.0, "soldier_mult": 1.0},
+	# Medido en Raspberry Pi 4B (spike, calidad Baja): sombras reales -28 fps, escala 1.0 vs 0.75 -10 fps,
+	# lod0 900 m vs 350 m -8 fps, 2000 vs 800 soldados -4 fps. Los soldados son lo más barato de gastar.
+	{"name": "Low", "lod0": 350.0, "far": 2500.0, "fog": 0.0009, "shadows": false, "scale": 0.75, "soldier_mult": 1.0, "blob": true},
+	{"name": "Medium", "lod0": 500.0, "far": 3000.0, "fog": 0.0006, "shadows": false, "scale": 0.9, "soldier_mult": 1.0, "blob": true},
+	{"name": "High", "lod0": 900.0, "far": 3500.0, "fog": 0.0004, "shadows": true, "scale": 1.0, "soldier_mult": 1.0, "blob": true},
 ]
 
 signal quality_changed(tier: int)
@@ -59,7 +61,11 @@ func build(seed_value: int = 1916) -> void:
 
 ## Elige un nivel según la GPU detectada. Heurística conservadora: ante la duda, el medio.
 static func auto_tier() -> int:
-	var gpu := RenderingServer.get_video_adapter_name().to_lower()
+	return tier_for_gpu(RenderingServer.get_video_adapter_name())
+
+
+static func tier_for_gpu(adapter_name: String) -> int:
+	var gpu := adapter_name.to_lower()
 	for weak in ["v3d", "vc4", "videocore", "llvmpipe", "softpipe", "swrast", "mali", "panfrost", "adreno", "powervr"]:
 		if weak in gpu:
 			return 0
@@ -77,6 +83,7 @@ func set_quality(t: int) -> void:
 	camera.camera.far = q["far"]
 	_env.fog_density = q["fog"]
 	_light.shadow_enabled = q["shadows"]
+	crowd.set_blob_shadows(q.get("blob", true))
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = q["scale"]
 	quality_changed.emit(tier)

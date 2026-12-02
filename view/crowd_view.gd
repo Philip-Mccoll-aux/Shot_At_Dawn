@@ -6,12 +6,19 @@ extends Node3D
 ## `visible_instance_count`.
 
 const SHADER := preload("res://view/crowd.gdshader")
+const SHADOW := preload("res://view/crowd_shadow.gdshader")
 const LOD_SWITCH := 160.0  # metros a los que se cambia al modelo simple
+const SHADOW_RANGE := 200.0  # metros hasta los que se dibuja la sombra falsa
 
 var _height_tex: Texture2D
 var _rect: Rect2
 ## Un soldado dibujado representa `men_per_soldier` hombres de la sim.
 var men_per_soldier: int = 4
+## Sombras falsas bajo cada soldado (barato). Las reales no caben en la Pi.
+var blob_shadows := true
+
+var _forms: Array[Node3D] = []
+var _shadow_mesh: ArrayMesh
 
 
 func setup(height_tex: Texture2D, rect: Rect2) -> void:
@@ -72,8 +79,59 @@ func add_formation(count: int, spacing: float, columns: int, tint: Color, walkin
 		else:
 			mmi.visibility_range_begin = LOD_SWITCH
 		form.add_child(mmi)
+	form.add_child(_make_shadow(transforms, count))
 	add_child(form)
+	_forms.append(form)
 	return form
+
+
+func _make_shadow(transforms: Array[Transform3D], count: int) -> MultiMeshInstance3D:
+	if _shadow_mesh == null:
+		# Hexágono plano: centro opaco, borde transparente.
+		var verts := PackedVector3Array([Vector3.ZERO])
+		var cols := PackedColorArray([Color(0, 0, 0, 1)])
+		var idx := PackedInt32Array()
+		for k in 6:
+			var a := TAU * k / 6.0
+			verts.append(Vector3(cos(a), 0, sin(a)) * 0.6)
+			cols.append(Color(0, 0, 0, 0))
+		for k in 6:
+			idx.append_array([0, 1 + (k + 1) % 6, 1 + k])
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_COLOR] = cols
+		arrays[Mesh.ARRAY_INDEX] = idx
+		_shadow_mesh = ArrayMesh.new()
+		_shadow_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _shadow_mesh
+	mm.instance_count = count
+	for k in count:
+		mm.set_instance_transform(k, transforms[k])
+	var mat := ShaderMaterial.new()
+	mat.shader = SHADOW
+	mat.set_shader_parameter("height_tex", _height_tex)
+	mat.set_shader_parameter("terrain_origin", _rect.position)
+	mat.set_shader_parameter("terrain_size", _rect.size)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "shadow"
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.extra_cull_margin = 80.0
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = SHADOW_RANGE
+	mmi.visible = blob_shadows
+	return mmi
+
+
+func set_blob_shadows(on: bool) -> void:
+	blob_shadows = on
+	for f in _forms:
+		var sh := f.get_node_or_null("shadow")
+		if sh != null:
+			(sh as Node3D).visible = on
 
 
 static func set_alive(form: Node3D, alive: int) -> void:
@@ -84,4 +142,5 @@ static func set_alive(form: Node3D, alive: int) -> void:
 
 static func set_walking(form: Node3D, walking: bool) -> void:
 	for c in form.get_children():
-		((c as MultiMeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("walk", 1.0 if walking else 0.0)
+		if c.name != "shadow":
+			((c as MultiMeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("walk", 1.0 if walking else 0.0)

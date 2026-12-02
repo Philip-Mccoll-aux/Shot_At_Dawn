@@ -15,6 +15,8 @@ func _init() -> void:
 	_failed += CommsTests.new().run()
 	print("\nModelos")
 	_failed += ModelTests.new().run()
+	print("\nCalidad")
+	_failed += QualityTests.new().run()
 	print("\n%s" % ("TODO OK" if _failed == 0 else "FALLARON %d" % _failed))
 	quit(1 if _failed > 0 else 0)
 

@@ -28,6 +28,7 @@ func _ready() -> void:
 	if args.has("lod0"): world.overrides["lod0"] = float(args["lod0"])
 	if args.has("far"): world.overrides["far"] = float(args["far"])
 	if args.has("fog"): world.overrides["fog"] = float(args["fog"])
+	if args.has("blob"): world.overrides["blob"] = args["blob"] == "1"
 	if args.has("soldiers"): _soldiers_override = int(args["soldiers"])
 	add_child(world)
 	world.build()

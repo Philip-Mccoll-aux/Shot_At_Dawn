@@ -5,8 +5,8 @@ extends Node3D
 ## Las faldas verticales ocultan las grietas entre chunks de distinto LOD.
 
 const CHUNK := 250.0
-const LOD0_STEP := 6.25  # 40 segmentos por chunk
-const LOD1_STEP := 25.0  # 10 segmentos por chunk
+const LOD0_SEGMENTS := 30  # por lado de chunk (antes 40: 44 % menos triángulos cerca)
+const LOD1_SEGMENTS := 8  # por lado de chunk
 const SKIRT := 6.0
 
 var lod0_range: float = 700.0
@@ -37,8 +37,8 @@ func build(h: TerrainHeight, rect: Rect2) -> void:
 		for i in nx:
 			var cx := rect.position.x + (i + 0.5) * CHUNK
 			var cz := rect.position.y + (j + 0.5) * CHUNK
-			var m0 := _make_mesh(h, cx, cz, LOD0_STEP)
-			var m1 := _make_mesh(h, cx, cz, LOD1_STEP)
+			var m0 := _make_mesh(h, cx, cz, CHUNK / LOD0_SEGMENTS)
+			var m1 := _make_mesh(h, cx, cz, CHUNK / LOD1_SEGMENTS)
 			triangles_lod0 = _tris(m0)
 			triangles_lod1 = _tris(m1)
 			var a := _instance(m0, cx, cz, h)

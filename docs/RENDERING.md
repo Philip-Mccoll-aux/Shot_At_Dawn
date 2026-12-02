@@ -10,18 +10,42 @@ Objetivo: **30 fps mínimos en Raspberry Pi 4B (8 GB)**, escalando a PC.
 - Pi 4B: GPU VideoCore VI, OpenGL ES 3.1. El cuello de botella suele ser GPU (relleno y ancho de banda) y llamadas de dibujo, no la RAM.
 - Godot 4.3+, renderizador **Compatibility** en todos los niveles para un único camino de código.
 
-## Niveles de calidad (hipótesis)
+## Mediciones en la Raspberry Pi 4B (8 GB, V3D 4.2, renderizador de compatibilidad)
 
-| | Bajo (Pi) | Medio | Alto (PC) |
+Spike a calidad Baja (base: 49,9 fps, p95 25 ms), cambiando un factor cada vez:
+
+| Factor | fps | Efecto |
+|---|---|---|
+| Sombras reales activadas | 22 | **−28** |
+| Escala de render 0,5 / 1,0 (base 0,75) | 59,6 / 40,3 | +10 / −10 |
+| Distancia de detalle del terreno 900 m (base 350 m) | 41,5 | −8 |
+| 2000 soldados (base 800) | 45,9 | −4 |
+| 0 soldados | 53,8 | +4 |
+| Horizonte a 3500 m, sin niebla | 49,9 / 50 | 0 |
+
+**Conclusión:** el coste es el relleno de píxeles y el terreno cercano. Los soldados son lo más barato
+de gastar; las sombras reales no caben en la Pi.
+
+## Niveles de calidad (actuales)
+
+| | Low (Pi) | Medium | High (PC) |
 |---|---|---|---|
-| Escala de render | 0.6–0.75 | 0.85–1.0 | 1.0 |
-| Soldados visibles | ~800 | ~2000 | ~5000 |
-| Distancia de dibujado | corta, niebla densa | media | larga |
-| Sombras | desactivadas / blob | 1 cascada | 2–3 cascadas |
-| Partículas (humo/polvo) | pocas, billboards | medias | muchas |
-| Posproceso | ninguno | color grading | color grading + extras |
+| Escala de render | 0,75 | 0,9 | 1,0 |
+| Soldados visibles (spike) | 2000 | 2000 | 2000 |
+| Detalle de terreno hasta | 350 m | 500 m | 900 m |
+| Horizonte | 2500 m | 3000 m | 3500 m |
+| Sombras reales | no | no | sí |
+| Sombras falsas (manchas) | sí | sí | sí |
 
-La niebla densa y el humo no son solo estética: reducen lo que hay que dibujar y refuerzan la visibilidad parcial.
+La selección es automática según la GPU (`WorldView.tier_for_gpu`) y se puede forzar con `--tier=N`.
+
+### Ajustes hechos tras la medición
+
+- Low sube de 800 a 2000 soldados (cuesta ~4 fps).
+- Terreno cercano con 30 segmentos por chunk en vez de 40 (44 % menos triángulos cerca).
+- Sombras falsas por soldado (hexágono difuminado) en lugar de reales.
+- **Reserva:** hay que llegar a las iteraciones con humo, partículas e interfaz completa con al menos
+  40 fps en Low; el humo y las partículas son relleno de píxeles, que es lo caro.
 
 ## Técnicas
 
