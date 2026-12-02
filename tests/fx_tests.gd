@@ -19,6 +19,7 @@ func run() -> int:
 	test_battle_fire()
 	test_audio()
 	test_messengers()
+	test_music()
 	test_quality_scaling()
 	completed = true
 	return failed
@@ -248,3 +249,15 @@ func test_messengers() -> void:
 	check(mv.shown == 2 or c.transit[-1]["lost"], "una patrulla son dos hombres")
 	for o in [mv, bodies]:
 		o.free()
+
+
+func test_music() -> void:
+	var c := MusicPlayer.classify(PackedStringArray(["batalla2.ogg", "Batalla1.MP3", "plan.mp3", "final_butterworth.ogg", "notas.txt", "batalla.wav", "otro.mp3"]))
+	check(c["plan"] == ["plan.mp3"] and c["batalla"] == ["Batalla1.MP3", "batalla2.ogg"] and c["final"] == ["final_butterworth.ogg"],
+		"la música se reparte por el comienzo del nombre (plan, batalla, final), en orden y sin importar mayúsculas")
+	var m := MusicPlayer.new()
+	m.scan("res://no_existe")
+	check(m.track_count() == 0 and MusicPlayer.load_track("res://no_existe/plan.mp3") == null, "sin carpeta o sin archivos no suena nada y no falla")
+	m.set_moment("batalla")
+	check(m.moment == "batalla", "se puede cambiar de momento aunque no haya música")
+	m.free()

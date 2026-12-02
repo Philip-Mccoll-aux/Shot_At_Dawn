@@ -2,3 +2,7 @@
 *.translation
 export_presets.cfg
 /build/
+# Música local (ver music/LEEME.md): solo se suben el LEEME y el .gdignore
+/music/*
+!/music/LEEME.md
+!/music/.gdignore

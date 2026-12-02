@@ -18,6 +18,7 @@ var fx := FxView.new()
 var fire := BattleFire.new()
 var audio := BattleAudio.new()
 var messengers := MessengersView.new()
+var music := MusicPlayer.new()
 var end_screen := EndScreen.new()
 var radial := RadialMenu.new()
 var drawer := SideDrawer.new()
@@ -407,6 +408,8 @@ func _build_fx(layout: Dictionary) -> void:
 	add_child(fire)
 	add_child(audio)
 	fire.audio = audio
+	add_child(music)
+	music.set_moment("plan")
 	world.quality_changed.connect(_apply_fx_quality)
 	_apply_fx_quality(world.tier)
 
@@ -533,6 +536,7 @@ func _check_milestones() -> void:
 		_was_started = true
 		show_toast(Strings.t("zero_toast"))
 		audio.whistles(_whistle_points())
+		music.set_moment("batalla")
 		if _speed > 1:
 			set_speed(1)
 		_refresh_plan()
@@ -550,6 +554,7 @@ func _check_milestones() -> void:
 		var unit_names := {}
 		for id in comms.units:
 			unit_names[id] = comms.units[id]["name"]
+		music.set_moment("final")
 		end_screen.show_result(battle.result, names, 1916, AfterAction.timeline(battle), AfterAction.losses_summary(comms), unit_names)
 		if _end_phase != "":
 			end_screen._show_phase(_end_phase)
@@ -958,7 +963,7 @@ func _build_drawer_contents() -> void:
 		jb.text = Strings.t("on") if on else Strings.t("off"))
 	jrow.add_child(jb)
 	sbox.add_child(jrow)
-	for pair in [["set_sound", func(on: bool) -> void: audio.set_enabled(on)], ["set_slow", func(on: bool) -> void: slow_on_news = on]]:
+	for pair in [["set_sound", func(on: bool) -> void: audio.set_enabled(on)], ["set_music", func(on: bool) -> void: music.set_enabled(on)], ["set_slow", func(on: bool) -> void: slow_on_news = on]]:
 		var row := HBoxContainer.new()
 		var lab := Label.new()
 		_tr.append([lab, pair[0]])
@@ -1250,6 +1255,7 @@ func _parse_test_args() -> void:
 			t += 0.05
 	if a.has("nosound"):
 		audio.set_enabled(false)
+		music.set_enabled(false)
 	if a.has("nofx"):
 		_no_fx = true  # para medir cuánto cuestan el humo y los fogonazos
 		fx.visible = false
