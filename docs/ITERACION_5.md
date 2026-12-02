@@ -85,3 +85,4 @@ calidad Alta; **146 y 63 k en calidad Baja**, que ahora acorta el alcance de los
 - Los hombres aprovechan los cráteres al avanzar: exposición 0.8 dentro de uno (el demo pasa los cráteres del mapa a la sim).
 - El relevo sale 15 min después de la captura (SUPPORT_DELAY). Balance (semilla 1916, sin cráteres): plan por defecto toma 2 sectores con 31 % de bajas; con todo el plan y apoyos, 1 sector con 41 %.
 - Aclaración: el plan sin tocar nada (semillas 1916, 7 y 42) no toma ningún sector (24 % de bajas); la fila "defecto" de arriba ya levanta la barrera en 5550 s en todos los sectores, de ahí que tome 2.
+- El avance del relevo llega al jugador como informe (`support_up`), con su retraso de comunicaciones.

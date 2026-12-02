@@ -128,7 +128,7 @@ static func report_text(comms: Comms, r: Dictionary) -> String:
 		&"pigeon": body = Strings.t("r_pigeon") % [Strings.t(String(r["status"])), r["strength"]]
 		&"stretchers": body = Strings.t("r_stretchers") % r["extra"]["n"]
 		&"flare": body = Strings.t("r_flare") % Strings.t(String(r["status"]))
-		&"zero_hour", &"lying_out", &"pinned", &"routed", &"rallied", &"captured", &"assault_failed", &"friendly_fire", &"counter_repulsed", &"crawled_back", &"reinforced", &"bombers_failed", &"stretchers_failed":
+		&"zero_hour", &"lying_out", &"pinned", &"routed", &"rallied", &"captured", &"assault_failed", &"friendly_fire", &"counter_repulsed", &"crawled_back", &"reinforced", &"bombers_failed", &"stretchers_failed", &"support_up":
 			body = Strings.t("r_" + String(r["kind"]))
 		_: body = String(r["kind"])
 	return "%s  %s — %s\n%s" % [

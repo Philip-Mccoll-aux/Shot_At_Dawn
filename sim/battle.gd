@@ -817,6 +817,7 @@ func _support_follows(sid: StringName, taker: StringName) -> void:
 		if o["status"] != &"holding" or o.get("routed", false) or int(o["strength"]) <= 0:
 			continue
 		comms.move_unit(oid, o["objective"], &"advancing")
+		comms.report(oid, &"support_up")
 		events.append({"t": sim.now, "kind": &"support_up", "unit": oid, "pos": comms.position_of(oid, sim.now), "sector": sid})
 
 
