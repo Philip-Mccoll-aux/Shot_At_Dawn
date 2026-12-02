@@ -7,6 +7,7 @@ extends Node
 const SPEEDS := [0, 1, 10, 60]
 
 var comms: Comms
+var battle: Battle
 var world := WorldView.new()
 var hud := PerfHud.new()
 var joystick := VirtualJoystick.new()
@@ -14,7 +15,8 @@ var tray := ReportTray.new()
 var props := PropsView.new()
 var bodies := BodiesView.new()
 var fx := FxView.new()
-var ambient := AmbientFire.new()
+var fire := BattleFire.new()
+var end_screen := EndScreen.new()
 var radial := RadialMenu.new()
 var drawer := SideDrawer.new()
 
@@ -44,6 +46,17 @@ var _tier_buttons: Array[Button] = []
 var _shot_path: String = ""
 var _frames: int = 0
 var _ready_done := false
+var _press_point: Variant = null  # punto del mapa de la última pulsación larga («avanzar aquí»)
+var _toast := Label.new()
+var _toast_left: float = 0.0
+var _briefing: Control
+var _plan_box := VBoxContainer.new()
+var _plan_widgets: Array[Control] = []
+var _plan_info := Label.new()
+var _plan_locked := Label.new()
+var _end_shown := false
+var _was_started := false
+var _speed_buttons: Array[Button] = []
 var _stats := false
 var _no_props := false  # solo para medir
 var _no_fx := false  # solo para medir
@@ -57,7 +70,8 @@ var _perf_samples: Array[float] = []
 
 
 func _ready() -> void:
-	comms = DemoScenario.build(1916, true)
+	battle = DemoScenario.build_battle(1916)
+	comms = battle.comms
 	world.tier = WorldView.auto_tier()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--tier="):
@@ -69,7 +83,7 @@ func _ready() -> void:
 	props.build(layout, world.height, world.height_tex, world.rect)
 	add_child(props)
 	bodies.setup(world.height, world.height_tex, world.rect)
-	bodies.visible_filter = func(p: Vector2) -> bool: return comms.hq_pos.distance_to(p) <= Comms.VISION_RADIUS
+	bodies.visible_filter = func(p: Vector2) -> bool: return comms.point_visible(p)
 	add_child(bodies)
 	_body_rng.seed = 1916
 	_build_fx(layout)
@@ -82,6 +96,7 @@ func _ready() -> void:
 	world.camera.long_pressed.connect(_on_long_press)
 	world.camera.level_changed.connect(func(_l: int) -> void: _refresh_level())
 	go_front("s1", 0.0)
+	_speed = 0  # la partida empieza en pausa, con la orden de operaciones
 	_refresh_all()
 	_parse_test_args()
 	_ready_done = true
@@ -107,9 +122,14 @@ func set_channel(ch: StringName) -> void:
 	_refresh_card()
 
 
-## Ejecuta un elemento del menú sobre la unidad seleccionada.
+## Ejecuta un elemento del menú sobre la unidad seleccionada. Las órdenes de artillería se refieren al
+## sector del punto pulsado (o, si no lo hay, al de la unidad seleccionada).
 func perform_item(item: Dictionary) -> bool:
-	var ok := OrderMenu.perform(item, _selected, _channel, comms)
+	var ctx := {"point": _press_point}
+	var sector := _sector_at(_press_point) if _press_point != null else StringName(comms.units[_selected].get("sector", &""))
+	if sector != &"":
+		ctx["sector"] = sector
+	var ok := OrderMenu.perform(item, _selected, _channel, comms, ctx)
 	if ok:
 		_refresh_card()
 	return ok
@@ -147,10 +167,27 @@ func handle_tap(screen: Vector2) -> void:
 		select_unit(near)
 
 
+## Sector al que pertenece un punto (por su posición respecto de las líneas), o vacío.
+func _sector_at(p: Vector2) -> StringName:
+	var best: StringName = &""
+	var best_d := INF
+	for sid in battle.sectors:
+		var s: Dictionary = battle.sectors[sid]
+		var cz := (float(s["z0"]) + float(s["z1"])) * 0.5
+		var cx := (float(s["brit_x"]) + float(s["german_x"])) * 0.5
+		var d := Vector2(cx, cz).distance_to(p)
+		if d < best_d:
+			best_d = d
+			best = sid
+	return best
+
+
 func _unit_near(p: Vector2) -> StringName:
 	var best: StringName = &""
 	var best_d := clampf(world.camera.distance * 0.06, 40.0, 250.0)
 	for id in comms.units:
+		if not comms.is_friendly(id):
+			continue  # al enemigo no se le dan órdenes
 		var d := _display_pos(id).distance_to(p)
 		if d < best_d:
 			best_d = d
@@ -160,16 +197,23 @@ func _unit_near(p: Vector2) -> StringName:
 
 ## Pulsación larga: se selecciona la unidad bajo el dedo (si hay una) y se abre el menú radial.
 func _on_long_press(pos: Vector2, finger: int) -> void:
+	if end_screen.visible or (_briefing != null and _briefing.visible):
+		return
 	var hit: Variant = _ground_hit(pos)
+	_press_point = hit
 	if hit != null:
 		var near := _unit_near(hit)
 		if near != &"":
 			select_unit(near)
+			_press_point = null  # pulsar sobre la unidad es elegirla, no un destino
+	radial.tree = RadialMenu.build_tree(_press_point != null)
 	drawer.close()
 	radial.open_finger(pos, finger)
 
 
 func open_orders_menu() -> void:
+	_press_point = null
+	radial.tree = RadialMenu.build_tree(false)
 	drawer.close()
 	radial.open_tap(get_viewport().get_visible_rect().size * 0.5)
 
@@ -226,11 +270,12 @@ func _build_world_objects() -> void:
 	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rm.albedo_color = Color(0.9, 0.9, 0.8, 0.35)
 	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, rm)
-	for k in 129:
-		var a := TAU * k / 128.0
-		im.surface_add_vertex(_ground(comms.hq_pos + Vector2(cos(a), sin(a)) * Comms.VISION_RADIUS, 1.5))
-	im.surface_end()
+	for o: Dictionary in comms.observers:  # un anillo por puesto de observación: lo que el jugador ve
+		im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, rm)
+		for k in 129:
+			var a := TAU * k / 128.0
+			im.surface_add_vertex(_ground(o["pos"] + Vector2(cos(a), sin(a)) * float(o["radius"]), 1.5))
+		im.surface_end()
 	ring.mesh = im
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ring)
@@ -240,10 +285,17 @@ func _build_world_objects() -> void:
 	add_child(_wire_mesh)
 	for id in comms.units:
 		var u: Dictionary = comms.units[id]
-		var form := world.crowd.add_formation(
-			int(u["start_strength"]) / world.crowd.men_per_soldier, 2.2, 25, Color.WHITE, false)
+		var form: Node3D
+		if comms.is_friendly(id):
+			form = world.crowd.add_formation(int(u["start_strength"]) / world.crowd.men_per_soldier, 2.2, 25, Color.WHITE, false)
+		else:
+			# Los alemanes: una línea larga a lo largo de su trinchera, mirando al oeste
+			form = world.crowd.add_formation(int(u["start_strength"]) / world.crowd.men_per_soldier, 3.0, 60, Color.WHITE, false,
+				"german_infantry", PI * 0.5)
 		_shown_alive[id] = float(int(u["start_strength"]) / world.crowd.men_per_soldier)
 		var marker := _make_marker()
+		if not comms.is_friendly(id):
+			(marker["flag_mat"] as StandardMaterial3D).albedo_color = Color(0.45, 0.47, 0.42)  # gris feldgrau
 		add_child(marker["root"])
 		var spark := MeshInstance3D.new()
 		var sm := SphereMesh.new()
@@ -327,23 +379,18 @@ func _make_marker() -> Dictionary:
 
 
 ## Humo y fogonazos: las baterías de detrás del puesto de mando disparan sobre las líneas alemanas.
+## Humo y fogonazos guiados por la batalla: barrera, contrabatería y ametralladoras.
 func _build_fx(layout: Dictionary) -> void:
 	add_child(fx)
-	ambient.fx = fx
-	ambient.height = world.height
-	ambient.camera = world.camera
+	fire.battle = battle
+	fire.fx = fx
+	fire.height = world.height
+	fire.camera = world.camera
 	for e: Dictionary in layout["field_gun"]:
-		ambient.guns.append({"pos": e["pos"], "yaw": e["yaw"], "heavy": false})
+		fire.guns.append({"pos": e["pos"], "yaw": e["yaw"], "heavy": false})
 	for e: Dictionary in layout["howitzer"]:
-		ambient.guns.append({"pos": e["pos"], "yaw": e["yaw"], "heavy": true})
-	var r := RandomNumberGenerator.new()
-	r.seed = 77
-	for sec: Dictionary in MapLayout.SECTORS:
-		for k in 12:
-			ambient.targets.append(Vector2(sec["german_x"] + r.randf_range(-45.0, 10.0), r.randf_range(sec["z0"], sec["z1"])))
-		for k in 5:
-			ambient.counter_targets.append(Vector2(sec["brit_x"] + r.randf_range(-20.0, 20.0), r.randf_range(sec["z0"], sec["z1"])))
-	add_child(ambient)
+		fire.guns.append({"pos": e["pos"], "yaw": e["yaw"], "heavy": true})
+	add_child(fire)
 	world.quality_changed.connect(_apply_fx_quality)
 	_apply_fx_quality(world.tier)
 
@@ -352,7 +399,7 @@ func _apply_fx_quality(_tier: int) -> void:
 	var q := world.quality()
 	fx.set_capacity(int(q["fx_capacity"]))
 	fx.density = float(q["fx_density"])
-	ambient.rate = 0.6 + 0.4 * float(q["fx_density"])
+	fire.rate = 0.6 + 0.4 * float(q["fx_density"])
 
 
 func _ground(p: Vector2, lift: float = 0.0) -> Vector3:
@@ -371,7 +418,7 @@ func _redraw_wires() -> void:
 		var cut_seen := false
 		if not ln["intact"]:
 			# Solo se ve el corte si el punto de rotura cae dentro del alcance de la vista.
-			cut_seen = comms.hq_pos.distance_to(a.lerp(b, bf)) <= Comms.VISION_RADIUS
+			cut_seen = comms.point_visible(a.lerp(b, bf))
 		var steps := maxi(int(length / 40.0), 2)
 		for s in steps:
 			var f0 := float(s) / steps
@@ -425,7 +472,8 @@ func _process(delta: float) -> void:
 		if target > comms.sim.now:
 			comms.sim.run_until(target)
 	world.camera.external_pan = joystick.value
-	ambient.active = _speed > 0 and world.camera.level > 0 and not _no_fx  # el fuego se ve en batalla y escaramuza
+	fire.active = _speed > 0 and world.camera.level > 0 and not _no_fx  # el fuego se ve en batalla y escaramuza
+	_check_milestones()
 	_sync_world(delta)
 	bodies.flush()
 	_wire_timer -= delta
@@ -436,7 +484,56 @@ func _process(delta: float) -> void:
 		_update_map_labels()
 		_update_tab_badges()
 	tray.refresh()
-	_clock_label.text = Strings.t("clock") % [1 + int((DemoScenario.START_CLOCK + comms.sim.now) / 86400), Strings.clock(comms.sim.now)]
+	_clock_label.text = clock_text()
+	if _toast_left > 0.0:
+		_toast_left -= delta
+		_toast.modulate.a = clampf(_toast_left, 0.0, 1.0)
+		_toast.visible = _toast_left > 0.0
+
+
+## Reloj con la cuenta atrás hasta la hora cero (o el tiempo transcurrido desde entonces).
+func clock_text() -> String:
+	var t := comms.sim.now
+	var base: String = Strings.t("clock") % [1 + int((DemoScenario.START_CLOCK + t) / 86400), Strings.clock(t)]
+	if battle.ended:
+		return base + "  ·  " + Strings.t("day_over")
+	if t < Battle.ZERO_HOUR:
+		return base + "  ·  " + Strings.t("zero_in") % Strings.duration(Battle.ZERO_HOUR - t)
+	return base + "  ·  " + Strings.t("zero_after") % Strings.duration(t - Battle.ZERO_HOUR)
+
+
+func show_toast(text: String, secs: float = 4.0) -> void:
+	_toast.text = text
+	_toast_left = secs
+	_toast.visible = true
+
+
+## Hitos: la hora cero (avisa y baja a 1x para verla) y el fin del día (pantalla final).
+func _check_milestones() -> void:
+	if battle.started and not _was_started:
+		_was_started = true
+		show_toast(Strings.t("zero_toast"))
+		if _speed > 1:
+			set_speed(1)
+		_refresh_plan()
+	if battle.ended and not _end_shown:
+		_end_shown = true
+		set_speed(0)
+		var names: Array = []
+		for id in comms.units:
+			if comms.is_friendly(id):
+				names.append(comms.units[id]["name"])
+		radial.close()
+		drawer.close()
+		_toast_left = 0.0
+		_toast.visible = false
+		end_screen.show_result(battle.result, names, 1916)
+
+
+func set_speed(i: int) -> void:
+	_speed = clampi(i, 0, SPEEDS.size() - 1)
+	for k in _speed_buttons.size():
+		_speed_buttons[k].set_pressed_no_signal(k == _speed)
 
 
 ## Medición de la demo completa (terreno, soldados, objetos, interfaz) con la cámara quieta en el
@@ -471,9 +568,12 @@ func _sync_world(delta: float) -> void:
 	for id in _view:
 		var v: Dictionary = _view[id]
 		var u: Dictionary = comms.units[id]
+		var friendly := comms.is_friendly(id)
 		var seen := comms.is_visible(id)
 		var form: Node3D = v["form"]
-		form.visible = seen and not map_mode
+		# Los alemanes en los refugios (bajo la barrera) no se ven: la trinchera parece vacía.
+		var in_dugouts: bool = not friendly and battle.sectors.has(u.get("sector", &"")) and battle.german_suppressed(u["sector"]) and not u.get("routed", false)
+		form.visible = seen and not map_mode and not in_dugouts and int(u["strength"]) > 0
 		# Los soldados caen de a poco y cada uno deja un cuerpo donde estaba (se calcula con la verdad de la
 		# sim, vea o no el jugador a la unidad; lo que se dibuja lo decide el filtro de visibilidad).
 		var target := int(u["strength"]) / world.crowd.men_per_soldier
@@ -490,6 +590,12 @@ func _sync_world(delta: float) -> void:
 			form.position = Vector3(p.x, 0, p.y)
 			CrowdView.set_alive(form, int(ceil(now_shown)))
 			CrowdView.set_walking(form, u["status"] == &"advancing" or u["status"] == &"retreating")
+			var down := 0.0
+			if u["status"] == &"pinned" or u.get("crawling", false):
+				down = 1.0  # pegados al suelo
+			elif not friendly and not u.get("routed", false):
+				down = 0.55  # asomando del parapeto
+			CrowdView.set_crouch(form, down)
 		var marker: Node3D = v["marker"]
 		# En el nivel de mapa todas las unidades son símbolos; si no, solo las que no están a la vista.
 		marker.visible = map_mode or not seen
@@ -503,7 +609,10 @@ func _sync_world(delta: float) -> void:
 			# Opaco hasta 5 min; se desvanece hasta 30 % a la hora.
 			var alpha := lerpf(1.0, 0.3, clampf((age - 300.0) / 3300.0, 0.0, 1.0)) if not seen else 1.0
 			(v["flag_mat"] as StandardMaterial3D).albedo_color.a = alpha
-			lbl.text = "%s · %d\n%s" % [u["name"], b["strength"] if not seen else u["strength"], Strings.duration(age) if not seen else Strings.t("card_visible")]
+			if friendly:
+				lbl.text = "%s · %d\n%s" % [u["name"], b["strength"] if not seen else u["strength"], Strings.duration(age) if not seen else Strings.t("card_visible")]
+			else:
+				lbl.text = "%s\n%s" % [u["name"], Strings.t("enemy_est")]  # del enemigo solo hay estimaciones
 			lbl.modulate.a = clampf(alpha + 0.2, 0.0, 1.0)
 			lbl.scale = Vector3.ONE / cam_scale  # el texto no crece con el estandarte
 			lbl.visible = not map_mode
@@ -578,8 +687,9 @@ func _build_ui() -> void:
 	var sg := ButtonGroup.new()
 	for i in SPEEDS.size():
 		var key: String = ["pause", "speed1", "speed10", "speed60"][i]
-		var b := _tr_btn(key, func() -> void: _speed = i, true, sg, 72.0, 48.0)
+		var b := _tr_btn(key, func() -> void: set_speed(i), true, sg, 72.0, 48.0)
 		b.button_pressed = (i == _speed)
+		_speed_buttons.append(b)
 		speeds.add_child(b)
 	top.add_child(speeds)
 	var top_panel := _panel(top)
@@ -649,14 +759,71 @@ func _build_ui() -> void:
 	zoom.offset_bottom = -20.0
 	_root.add_child(zoom)
 
+	# Aviso breve arriba al centro (hora cero, etc.)
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.add_theme_font_size_override("font_size", 30)
+	_toast.add_theme_color_override("font_outline_color", Color.BLACK)
+	_toast.add_theme_constant_override("outline_size", 8)
+	_toast.anchor_left = 0.0
+	_toast.anchor_right = 1.0
+	_toast.offset_top = 120.0
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast.visible = false
+	_root.add_child(_toast)
+
 	# Menú radial (encima de todo)
 	radial.tree = RadialMenu.build_tree()
 	radial.title = comms.units[_selected]["name"]
 	radial.item_chosen.connect(func(item: Dictionary) -> void: perform_item(item))
 	_root.add_child(radial)
 
+	# Fin del día y consejos de guerra
+	end_screen.restart_requested.connect(func() -> void: get_tree().reload_current_scene())
+	_root.add_child(end_screen)
+
+	# Orden de operaciones al empezar
+	_briefing = _build_briefing()
+	_root.add_child(_briefing)
+
+
+func _build_briefing() -> Control:
+	var shade := ColorRect.new()
+	shade.color = Color(0.03, 0.025, 0.02, 0.8)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.add_child(center)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	var title := Label.new()
+	title.add_theme_font_size_override("font_size", 30)
+	_tr.append([title, "brief_title"])
+	box.add_child(title)
+	var body := Label.new()
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(760, 0)
+	_tr.append([body, "brief_body"])
+	box.add_child(body)
+	box.add_child(_tr_btn("brief_go", close_briefing, false, null, 300.0, 64.0))
+	var panel := _panel(box)
+	(panel.get_theme_stylebox("panel") as StyleBoxFlat).set_content_margin_all(24)
+	center.add_child(panel)
+	return shade
+
+
+## Cierra la orden de operaciones y abre la pestaña del plan.
+func close_briefing() -> void:
+	if _briefing != null:
+		_briefing.visible = false
+	drawer.open("plan")
+
 
 func _build_drawer_contents() -> void:
+	# Plan de ataque (solo antes de la hora cero; luego queda como consulta)
+	_build_plan_tab()
+	drawer.add_tab("plan", Strings.t("tab_plan"), _plan_box)
+
 	# Reportes
 	tray.comms = comms
 	tray.report_tapped.connect(func(p: Vector2) -> void:
@@ -673,6 +840,8 @@ func _build_drawer_contents() -> void:
 	var urow := HBoxContainer.new()
 	for id in comms.units:
 		var uid: StringName = id
+		if not comms.is_friendly(id):
+			continue
 		var ub := _btn(comms.units[id]["name"], func() -> void: select_unit(uid), true, ug, 130.0)
 		ub.button_pressed = (uid == _selected)
 		_unit_buttons[uid] = ub
@@ -751,6 +920,84 @@ func _build_drawer_contents() -> void:
 	drawer.add_tab("settings", Strings.t("tab_settings"), sbox)
 
 
+func _build_plan_tab() -> void:
+	_plan_box.add_theme_constant_override("separation", 8)
+	var title := Label.new()
+	title.add_theme_font_size_override("font_size", 22)
+	_tr.append([title, "plan_title"])
+	_plan_box.add_child(title)
+	for sid in battle.sectors:
+		var sector: StringName = sid
+		var l := Label.new()
+		l.set_meta("plan_sector", sector)
+		_plan_box.add_child(l)
+		var row := HBoxContainer.new()
+		var g := ButtonGroup.new()
+		for t in Battle.LIFT_CHOICES:
+			var tt: int = t
+			var b := _btn(Strings.clock(tt).substr(0, 5) if tt % 60 == 0 else Strings.clock(tt), func() -> void:
+				comms.command(&"plan_lift", {"sector": sector, "t": tt})
+				_refresh_plan(), true, g, 84.0, 52.0)
+			b.set_meta("lift", [sector, tt])
+			_plan_widgets.append(b)
+			row.add_child(b)
+		_plan_box.add_child(row)
+	var al := Label.new()
+	_tr.append([al, "plan_assault"])
+	_plan_box.add_child(al)
+	var arow := HBoxContainer.new()
+	for id in comms.units:
+		if not comms.is_friendly(id):
+			continue
+		var uid: StringName = id
+		var b := _btn(comms.units[id]["name"], func() -> void: pass, true, null, 130.0, 52.0)
+		b.toggled.connect(func(on: bool) -> void:
+			comms.command(&"plan_assault", {"unit": uid, "on": on})
+			_refresh_plan())
+		b.set_meta("assault", uid)
+		_plan_widgets.append(b)
+		arow.add_child(b)
+	_plan_box.add_child(arow)
+	_plan_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_plan_info.custom_minimum_size = Vector2(430, 0)
+	_plan_box.add_child(_plan_info)
+	_plan_locked.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_plan_locked.custom_minimum_size = Vector2(430, 0)
+	_tr.append([_plan_locked, "plan_locked"])
+	_plan_box.add_child(_plan_locked)
+	var start := _tr_btn("plan_start", func() -> void:
+		set_speed(3)
+		drawer.close(), false, null, 430.0, 56.0)
+	start.set_meta("plan_start", true)
+	_plan_widgets.append(start)
+	_plan_box.add_child(start)
+	_plan_box.add_child(_tr_btn("plan_end_day", func() -> void:
+		comms.command(&"end_day", {}), false, null, 430.0, 56.0))
+
+
+## Pone los botones del plan como está el plan en la sim (y los bloquea pasada la hora cero).
+func _refresh_plan() -> void:
+	var locked := battle.started
+	for w in _plan_widgets:
+		var b := w as Button
+		b.disabled = locked
+		if b.has_meta("lift"):
+			var m: Array = b.get_meta("lift")
+			b.set_pressed_no_signal(int(battle.sectors[m[0]]["lift_at"]) == int(m[1]))
+		elif b.has_meta("assault"):
+			var uid: StringName = b.get_meta("assault")
+			b.set_pressed_no_signal(bool(battle.plan["assault"].get(uid, comms.units[uid].get("assault", false))))
+	for c in _plan_box.get_children():
+		if c.has_meta("plan_sector"):
+			(c as Label).text = Strings.t("plan_lift") % Strings.t("sector_" + String(c.get_meta("plan_sector")))
+	var info: PackedStringArray = []
+	for sid in battle.sectors:
+		var s: Dictionary = battle.sectors[sid]
+		info.append("%s — %s" % [Strings.t("sector_" + String(sid)), Strings.t("plan_info") % [int(s["shells"]), "%d %%" % int(round(float(s["wire"]) * 100.0))]])
+	_plan_info.text = "\n".join(info)
+	_plan_locked.visible = locked
+
+
 func _update_tab_badges() -> void:
 	var n := tray.unread()
 	drawer.set_tab_text("reports", Strings.t("tray") + (" (%d)" % n if n > 0 else ""))
@@ -764,6 +1011,7 @@ func _toggle_lang() -> void:
 func _refresh_all() -> void:
 	for pair in _tr:
 		(pair[0] as Control).set(&"text", Strings.t(pair[1]))
+	drawer.set_tab_text("plan", Strings.t("tab_plan"))
 	drawer.set_tab_text("unit", Strings.t("tab_unit"))
 	drawer.set_tab_text("fronts", Strings.t("tab_fronts"))
 	drawer.set_tab_text("settings", Strings.t("tab_settings"))
@@ -772,6 +1020,7 @@ func _refresh_all() -> void:
 			(node as Button).text = Fronts.front_name(node.get_meta("front"))
 	radial.tree = RadialMenu.build_tree()
 	_update_tab_badges()
+	_refresh_plan()
 	_refresh_level()
 	tray.refresh(true)
 	_refresh_card()
@@ -827,7 +1076,7 @@ func _refresh_card() -> void:
 
 ## Después de `--`:  --script="t,order,unit,kind,channel;t,patrol_line,unit"  --simto=SEG
 ## --shot=ruta  --lang=en  --select=bn2  --front=s2  --overview=1  --level=0|1|2
-## --drawer=reports|unit|fronts|settings  --radial=tap|comm|art|inf|log|disc  --debug=1
+## --nobriefing=1 --briefing=1 --speed=0..3 --drawer=plan|reports|unit|fronts|settings  --radial=tap|comm|art|inf|log|disc  --debug=1
 ## --focus=x,z,dist  --pitch=grados  --yaw=grados  --deathrate=soldados_por_segundo  --nofx=1  --fxwarm=SEGUNDOS  --burst=x,z --burstage=seg  --stats=1 (imprime draw calls y primitivas y sale)  --perf-run=SEGUNDOS (mide fps de la demo completa)
 func _parse_test_args() -> void:
 	var a := {}
@@ -837,6 +1086,8 @@ func _parse_test_args() -> void:
 			a[kv[0]] = kv[1]
 	if a.has("lang"):
 		Strings.lang = a["lang"]
+	if a.has("nobriefing") or a.has("shot") or a.has("perf-run") or a.has("stats"):
+		_briefing.visible = false
 	if a.has("script"):
 		for step: String in String(a["script"]).split(";"):
 			var f := step.split(",")
@@ -881,9 +1132,9 @@ func _parse_test_args() -> void:
 		fx.now += float(a.get("burstage", "6"))
 	if a.has("fxwarm"):  # adelanta el bombardeo N segundos (para capturas)
 		var t := 0.0
-		ambient.active = true
+		fire.active = true
 		while t < float(a["fxwarm"]):
-			ambient.step(0.05)
+			fire.step(0.05)
 			fx.now += 0.05
 			t += 0.05
 	if a.has("nofx"):
@@ -899,8 +1150,14 @@ func _parse_test_args() -> void:
 	if a.has("perf-run"):
 		_perf_seconds = float(a["perf-run"])
 		_perf_start_ms = Time.get_ticks_msec()
+		if _speed == 0:
+			set_speed(1)  # la medición incluye la sim y el fuego en marcha
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	if a.has("briefing"):
+		_briefing.visible = true  # para capturar la orden de operaciones
+	if a.has("speed"):
+		set_speed(int(a["speed"]))
 	if a.has("shot"):
-		_speed = 0
+		set_speed(0)
 		_shot_path = a["shot"]
 	_refresh_all()

@@ -75,7 +75,7 @@ func test_menu_perform() -> void:
 		for it: Dictionary in c["items"]:
 			if it["id"] == "advance":
 				item = it
-			if it["id"] == "barrage":
+			if it["id"] == "counter":
 				disabled = it
 	check(OrderMenu.perform(item, &"bn1", &"wire", comms) and comms.sent_orders.size() == 1,
 		"«Avanzar» del menú emite una orden")
@@ -83,6 +83,53 @@ func test_menu_perform() -> void:
 		"la orden lleva la acción y el canal elegidos")
 	check(not OrderMenu.perform(disabled, &"bn1", &"wire", comms) and comms.sent_orders.size() == 1,
 		"un elemento «próximamente» no hace nada")
+	var items := {}
+	for c: Dictionary in OrderMenu.categories():
+		for it: Dictionary in c["items"]:
+			items[it["id"]] = it
+	check(OrderMenu.needs_point(items["advance_here"]) and not OrderMenu.perform(items["advance_here"], &"bn1", &"wire", comms)
+		and comms.sent_orders.size() == 1, "«Avanzar aquí» sin un punto del mapa no hace nada")
+	check(OrderMenu.perform(items["advance_here"], &"bn1", &"runner", comms, {"point": Vector2(1100, 210)})
+		and comms.sent_orders[-1]["kind"] == &"advance_to", "«Avanzar aquí» con un punto emite la orden con destino")
+	# Artillería: las órdenes llegan a la batalla por sector
+	var b := DemoScenario.build_battle(7)
+	b.sim.run_until(1000)
+	var shells: int = b.sectors[&"s2"]["shells"]
+	check(OrderMenu.perform(items["fire_mission"], &"bn1", &"wire", b.comms, {"sector": &"s2"}), "«Misión de fuego» se acepta con un sector")
+	b.sim.run_until(1001)
+	check(int(b.sectors[&"s2"]["shells"]) == shells - 1, "la misión de fuego gasta una de las del sector pedido")
+	check(OrderMenu.perform(items["lift"], &"bn1", &"wire", b.comms, {}), "«Levantar barrera» sin punto usa el sector de la unidad")
+	b.sim.run_until(1100)
+	check(not b.barrage_active(&"s1") and b.barrage_active(&"s2"), "levantar la barrera solo afecta a su sector")
+	var tree := RadialMenu.build_tree(false)
+	var here_disabled := false
+	for ch: Dictionary in tree[2]["children"]:
+		if ch["item"]["id"] == "advance_here":
+			here_disabled = not ch.get("enabled", true)
+	check(here_disabled, "sin punto del mapa, «Avanzar aquí» aparece desactivado en el menú radial")
+	_test_end_screen()
+
+
+func _test_end_screen() -> void:
+	var es := EndScreen.new()
+	var res := {"why": &"day_end", "rating": &"partial", "taken": 1, "sectors": 2, "british_start": 2400,
+		"british_losses": 1300, "loss_ratio": 0.54, "german_losses": 400, "detained": 13, "friendly_fire": 20}
+	es.show_result(res, ["1st Bn", "2nd Bn"], 3)
+	var n := Discipline.cases(13, ["1st Bn", "2nd Bn"], 3).size()
+	check(es.visible and es.phase == "result" and n >= 2 and es.cases.size() == n, "fin del día: resultado y los casos del consejo de guerra (%d)" % n)
+	es._show_phase("case")
+	es.verdict(&"execute")
+	check(es.phase == "case" and es.case_index == 1 and int(es.state["executed"]) == 1, "consejo de guerra: el veredicto pasa al caso siguiente")
+	while es.phase == "case":
+		es.verdict(&"absolve")
+	check(es.phase == "final" and int(es.state["absolved"]) == n - 1, "consejo de guerra: tras el último caso, el estado del cuerpo")
+	es.verdict(&"execute")
+	check(int(es.state["executed"]) == 1, "fuera de un caso, un veredicto no hace nada")
+	var fired := [false]
+	es.restart_requested.connect(func() -> void: fired[0] = true)
+	(es._buttons.get_child(es._buttons.get_child_count() - 1) as Button).pressed.emit()
+	check(fired[0], "el botón final pide empezar de nuevo")
+	es.free()
 
 
 func test_fronts() -> void:
@@ -262,8 +309,8 @@ func test_radial() -> void:
 	check(ok, "radial: cada entrada se encuentra apuntando a su ángulo (2 a 6 entradas)")
 
 	var tree := RadialMenu.build_tree()
-	check(tree.size() == 5 and tree[2]["label"] == OrderMenu.label(OrderMenu.categories()[2]) and tree[2]["children"].size() == 3,
-		"radial: el árbol sale de los datos del menú (5 categorías, 3 órdenes de infantería)")
+	check(tree.size() == 5 and tree[2]["label"] == OrderMenu.label(OrderMenu.categories()[2]) and tree[2]["children"].size() == 4,
+		"radial: el árbol sale de los datos del menú (5 categorías, 4 órdenes de infantería)")
 
 	# Gesto continuo: mantener, arrastrar hacia Infantería (entra), arrastrar hacia Avanzar y soltar
 	var r := RadialMenu.new()
@@ -275,7 +322,7 @@ func test_radial() -> void:
 	r.open_finger(Vector2(640, 360), 0)
 	check(r.is_open() and r.level() == 0, "radial: se abre con las categorías")
 	r._input(_drag(0, r.center() + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 140.0))
-	check(r.level() == 1 and r.entries().size() == 3, "radial: llegar al borde hacia «Infantería» entra en su submenú")
+	check(r.level() == 1 and r.entries().size() == 4, "radial: llegar al borde hacia «Infantería» entra en su submenú")
 	var at_inf := r.center()
 	check(at_inf.distance_to(Vector2(640, 360)) > 50.0, "radial: el submenú se recentra bajo el dedo")
 	var up := at_inf + Vector2(0, -140.0)
@@ -294,7 +341,7 @@ func test_radial() -> void:
 	r._input(_touch(0, false, hover))
 	check(r.is_open() and r.level() == 1, "radial: soltar sobre una categoría abre su submenú y queda abierto")
 	var c1 := r.center()
-	r._input(_touch(3, true, c1 + Vector2.from_angle(RadialMenu.angle_of(1, 3)) * 110.0))
+	r._input(_touch(3, true, c1 + Vector2.from_angle(RadialMenu.angle_of(2, 4)) * 110.0))
 	check(chosen == ["hold"] and not r.is_open(), "radial (toque): tocar «Mantener» la elige")
 	# Modo toque: atrás y cierre
 	r.open_tap(Vector2(640, 360))
@@ -310,8 +357,8 @@ func test_radial() -> void:
 	# Una opción «próximamente» no se elige
 	chosen.clear()
 	r.open_tap(Vector2(640, 360))
-	r.enter(1)  # Artillería
-	r._input(_touch(0, true, r.center() + Vector2(0, -110)))
+	r.enter(1)  # Artillería: la tercera (contrabatería) es «próximamente»
+	r._input(_touch(0, true, r.center() + Vector2.from_angle(RadialMenu.angle_of(2, 3)) * 110.0))
 	check(chosen.is_empty() and r.is_open(), "radial: una opción «próximamente» no se elige y el menú sigue abierto")
 	# No se sale de la pantalla
 	r.open_tap(Vector2(5, 5))

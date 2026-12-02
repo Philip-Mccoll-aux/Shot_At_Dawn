@@ -1,6 +1,6 @@
 class_name FxTests
 extends RefCounted
-## Humo, polvo y fogonazos (FxView) y el bombardeo de ambiente (AmbientFire).
+## Humo, polvo y fogonazos (FxView) y el fuego de la batalla (BattleFire).
 
 var failed := 0
 var completed := false
@@ -16,7 +16,7 @@ func check(cond: bool, name: String) -> void:
 
 func run() -> int:
 	test_fx_view()
-	test_ambient()
+	test_battle_fire()
 	test_quality_scaling()
 	completed = true
 	return failed
@@ -97,58 +97,82 @@ func test_quality_scaling() -> void:
 	check(tiers_ok and WorldView.TIERS[0]["fx_capacity"] < WorldView.TIERS[2]["fx_capacity"], "los niveles de calidad fijan cuánto humo cabe a la vez, de menos a más")
 
 
-func _make_ambient(fx: FxView, camera_far: bool = false) -> AmbientFire:
-	var amb := AmbientFire.new()
-	amb.fx = fx
-	amb.height = TerrainHeight.new(1916)
+func _make_fire(fx: FxView, b: Battle, camera_far: bool = false) -> BattleFire:
+	var f := BattleFire.new()
+	f.fx = fx
+	f.battle = b
+	f.height = TerrainHeight.new(1916)
 	for k in 3:
-		amb.guns.append({"pos": Vector2(150.0 + k * 12.0, -150.0), "yaw": -PI / 2.0, "heavy": k == 2})
-	for k in 6:
-		amb.targets.append(Vector2(1250.0, 20.0 + k * 60.0))
-	amb.counter_targets.append(Vector2(930.0, 100.0))
+		f.guns.append({"pos": Vector2(900.0 + k * 12.0, 150.0), "yaw": -PI / 2.0, "heavy": k == 2})
 	if camera_far:
 		var cam := RtsCamera.new()
 		cam.focus = Vector3(-20000, 0, -20000)
-		amb.camera = cam
-	return amb
+		f.camera = cam
+	return f
 
 
-func test_ambient() -> void:
+## Avanza la sim hasta `t` y el fuego visible `secs` segundos reales.
+func _run_fire(f: BattleFire, fx: FxView, t: int, secs: float) -> void:
+	f.battle.sim.run_until(t)
+	var n := int(secs / 0.05)
+	for i in n:
+		f.step(0.05)
+		fx.now += 0.05
+
+
+func test_battle_fire() -> void:
+	# Antes de la hora cero: la barrera cae sobre la trinchera alemana
+	var b1 := DemoScenario.build_battle(1916)
 	var fx1 := FxView.new()
-	var a1 := _make_ambient(fx1)
+	var f1 := _make_fire(fx1, b1)
+	_run_fire(f1, fx1, 3000, 60.0)
+	check(f1.impacts > 20 and f1.fired > 10, "con la barrera, impactos en la trinchera alemana y disparos de las baterías (%d, %d)" % [f1.impacts, f1.fired])
+	check(f1.counter_impacts == 0 and f1.mg_flashes == 0, "antes de la hora cero no hay contrabatería ni ametralladoras")
+	# Mismo estado, mismo fuego
+	var b2 := DemoScenario.build_battle(1916)
 	var fx2 := FxView.new()
-	var a2 := _make_ambient(fx2)
-	for i in 2400:  # 120 s a 20 pasos por segundo
-		a1.step(0.05)
-		fx1.now += 0.05
-		a2.step(0.05)
-		fx2.now += 0.05
-	check(a1.fired > 20 and a1.fired < 120, "en 2 minutos las baterías disparan una cadencia razonable (%d disparos)" % a1.fired)
-	check(a1.impacts > 0 and a1.impacts <= a1.fired + 40, "los proyectiles caen después de volar (%d impactos)" % a1.impacts)
-	check(a1.fired == a2.fired and a1.impacts == a2.impacts and fx1.spawned_total == fx2.spawned_total, "el bombardeo es determinista (misma semilla, mismo fuego)")
-	# Los impactos caen en las zonas previstas
-	check(fx1.spawned_total > a1.fired * 6, "cada disparo y cada impacto dejan su humo")
-	# Pausa
+	var f2 := _make_fire(fx2, b2)
+	_run_fire(f2, fx2, 3000, 60.0)
+	check(f1.impacts == f2.impacts and fx1.spawned_total == fx2.spawned_total, "el fuego visible es determinista")
+	# Después de levantar la barrera (y antes de la contrabatería): silencio de la artillería británica
+	var b3 := DemoScenario.build_battle(1916)
 	var fx3 := FxView.new()
-	var a3 := _make_ambient(fx3)
-	a3.active = false
-	for i in 400:
-		a3.step(0.05)
-	check(a3.fired == 0 and fx3.spawned_total == 0, "en pausa o en el nivel de mapa no se genera nada")
-	# Lejos de la cámara no se generan efectos (ocuparían el buffer sin verse)
+	var f3 := _make_fire(fx3, b3)
+	_run_fire(f3, fx3, Battle.ZERO_HOUR + 30, 0.0)
+	var i0 := f3.impacts
+	for i in 600:
+		f3.step(0.05)
+	var lifted := true
+	for sid in b3.sectors:
+		lifted = lifted and not b3.barrage_active(sid)
+	check(lifted and f3.impacts == i0 and f3.counter_impacts == 0, "levantada la barrera y antes de la contrabatería no cae nada")
+	# Contrabatería y ametralladoras
+	_run_fire(f3, fx3, Battle.COUNTER_START + 200, 60.0)
+	check(f3.counter_impacts > 5, "la contrabatería alemana cae en tierra de nadie (%d impactos)" % f3.counter_impacts)
+	var firing := false
+	for sid in b3.sectors:
+		firing = firing or b3.german_firing(sid)
+	check(not firing or f3.mg_flashes > 0, "si las ametralladoras disparan, se ven sus fogonazos (%d)" % f3.mg_flashes)
+	# Inactivo (pausa o mapa) no genera nada
+	var b4 := DemoScenario.build_battle(1916)
 	var fx4 := FxView.new()
-	var a4 := _make_ambient(fx4, true)
-	for i in 800:
-		a4.step(0.05)
-	check(a4.fired == 0 and a4.impacts == 0 and fx4.spawned_total == 0, "lejos de la cámara no se generan disparos ni impactos")
-	a4.camera.free()
-	# Cadencia: la calidad baja dispara menos
-	var fxs := FxView.new()
-	var slow := _make_ambient(fxs)
-	slow.rate = 0.6
-	for i in 2400:
-		slow.step(0.05)
-		fxs.now += 0.05
-	check(slow.fired < a1.fired, "con menos cadencia se dispara menos (%d contra %d)" % [slow.fired, a1.fired])
-	for o in [fx1, fx2, fx3, fx4, fxs]:
+	var f4 := _make_fire(fx4, b4)
+	f4.active = false
+	_run_fire(f4, fx4, 3000, 20.0)
+	check(f4.impacts == 0 and fx4.spawned_total == 0, "en pausa o en el nivel de mapa no se genera nada")
+	# Lejos de la cámara tampoco
+	var b5 := DemoScenario.build_battle(1916)
+	var fx5 := FxView.new()
+	var f5 := _make_fire(fx5, b5, true)
+	_run_fire(f5, fx5, 3000, 20.0)
+	check(f5.impacts == 0 and f5.fired == 0 and fx5.spawned_total == 0, "lejos de la cámara no se generan disparos ni impactos")
+	f5.camera.free()
+	# Menos cadencia, menos disparos
+	var b6 := DemoScenario.build_battle(1916)
+	var fx6 := FxView.new()
+	var f6 := _make_fire(fx6, b6)
+	f6.rate = 0.5
+	_run_fire(f6, fx6, 3000, 60.0)
+	check(f6.impacts < f1.impacts, "con menos cadencia cae menos (%d contra %d)" % [f6.impacts, f1.impacts])
+	for o in [fx1, fx2, fx3, fx4, fx5, fx6, f1, f2, f3, f4, f5, f6]:
 		o.free()

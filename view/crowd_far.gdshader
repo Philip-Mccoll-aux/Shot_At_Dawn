@@ -8,6 +8,7 @@ render_mode cull_disabled, diffuse_lambert, specular_disabled;
 uniform sampler2D height_tex : filter_linear, repeat_disable;
 uniform vec2 terrain_origin = vec2(0.0);
 uniform vec2 terrain_size = vec2(1000.0);
+uniform float crouch = 0.0; // 0 de pie, 1 pegados al suelo
 uniform float gain = 1.7;
 
 varying vec3 v_color;
@@ -15,6 +16,7 @@ varying vec3 v_color;
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	vec2 uv = (origin.xz - terrain_origin) / terrain_size;
+	VERTEX.y *= 1.0 - 0.75 * crouch;
 	VERTEX.y += textureLod(height_tex, uv, 0.0).r - origin.y;
 	v_color = COLOR.rgb;
 }

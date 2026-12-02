@@ -9,6 +9,7 @@ render_mode cull_back, diffuse_lambert, specular_disabled;
 uniform sampler2D height_tex : filter_linear, repeat_disable;
 uniform vec2 terrain_origin = vec2(0.0);
 uniform vec2 terrain_size = vec2(1000.0);
+uniform float crouch = 0.0; // 0 de pie, 1 pegados al suelo
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float walk = 0.0; // 0 = parado, 1 = camina
 uniform float use_height = 1.0; // 0 = sin leer la textura de alturas (solo para medir su coste)
@@ -23,8 +24,9 @@ void vertex() {
 	vec2 uv = (origin.xz - terrain_origin) / terrain_size;
 	float h = use_height > 0.5 ? textureLod(height_tex, uv, 0.0).r : flat_height;
 	float id = float(INSTANCE_ID);
+	VERTEX.y *= 1.0 - 0.75 * crouch;
 	float bob = 0.0;
-	if (walk > 0.5) {
+	if (walk > 0.5 && crouch < 0.5) {
 		float phase = TIME * 6.0 + id * 1.7;
 		float leg = smoothstep(0.85, 0.1, VERTEX.y);
 		float side = VERTEX.x >= 0.0 ? 3.14159 : 0.0;

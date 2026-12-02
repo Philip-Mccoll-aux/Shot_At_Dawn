@@ -82,10 +82,11 @@ circular. La animación de cada bocanada (crecer, subir, derivar con el viento, 
 
 La calidad lo escala: Low cabe 90 bocanadas a la vez con densidad 0,6; Medium 140 con 0,85; High 200 con 1,0.
 
-`AmbientFire` es un bombardeo **solo cosmético** hasta que haya combate de verdad (Iteración 4): las baterías
-disparan cada 1,2–4,5 s sobre las líneas alemanas, y de vez en cuando cae fuego de contrabatería enemigo sobre
-las británicas. No genera nada en pausa, en el nivel de mapa ni a más de 1800 m de la cámara. Cuando existan
-las órdenes de artillería, `muzzle_blast` y `shell_burst` saldrán de los eventos de la simulación.
+`BattleFire` dibuja lo que pasa en la simulación: impactos de la barrera (o de una misión de fuego) en la
+trinchera alemana y disparos de las baterías mientras está activa, contrabatería alemana en tierra de nadie
+(intensa la primera media hora) y fogonazos de ametralladora cuando las alemanas disparan. Las posiciones exactas
+son cosméticas; qué ocurre y cuándo lo decide la sim. No genera nada en pausa, en el nivel de mapa ni a más de
+1800 m de la cámara.
 
 **Riesgo conocido:** son cuadrados transparentes grandes y eso es relleno de píxeles, lo más caro en la Pi.
 `tools/perf_levels.sh` incluye filas «sin humo ni fogonazos» para medir cuánto pesa.

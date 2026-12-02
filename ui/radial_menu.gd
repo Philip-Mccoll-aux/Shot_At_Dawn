@@ -37,15 +37,18 @@ func _init() -> void:
 
 
 ## Árbol desde los datos del menú de órdenes (data/menu.json).
-static func build_tree() -> Array:
+## `has_point`: el menú se abrió manteniendo el mapa (hay un punto para «avanzar aquí»).
+static func build_tree(has_point: bool = false) -> Array:
 	var out: Array = []
 	for cat: Dictionary in OrderMenu.categories():
 		var kids: Array = []
-		var any_enabled := false
 		for it: Dictionary in cat["items"]:
 			var on: bool = it.get("enabled", false)
-			any_enabled = any_enabled or on
-			kids.append({"label": OrderMenu.label(it), "enabled": on, "item": it, "note": OrderMenu.soon_text(it)})
+			var note := OrderMenu.soon_text(it)
+			if on and OrderMenu.needs_point(it) and not has_point:
+				on = false
+				note = Strings.t("needs_point")
+			kids.append({"label": OrderMenu.label(it), "enabled": on, "item": it, "note": note})
 		out.append({"label": OrderMenu.label(cat), "enabled": true, "children": kids})
 	return out
 

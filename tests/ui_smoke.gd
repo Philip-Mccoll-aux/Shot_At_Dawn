@@ -50,7 +50,26 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var cam: RtsCamera = demo.world.camera
-	check(demo.comms.units.size() == 2 and cam != null, "la demo arma el mundo y las unidades")
+	check(demo.comms.units.size() == 5 and cam != null, "la demo arma el mundo, los tres batallones y los dos regimientos alemanes")
+	check(not demo._unit_buttons.has(&"g1") and demo._unit_buttons.size() == 3, "solo se pueden elegir unidades propias")
+
+	# Orden de operaciones y plan
+	check(demo._briefing.visible and demo._speed == 0, "la partida empieza en pausa con la orden de operaciones")
+	demo.close_briefing()
+	check(not demo._briefing.visible and demo.drawer.active() == "plan", "«Preparar el plan» cierra la orden y abre el plan")
+	var lift_btn: Button = null
+	var bn3_btn: Button = null
+	for w: Button in demo._plan_widgets:
+		if w.has_meta("lift") and w.get_meta("lift") == [&"s1", 5700]:
+			lift_btn = w
+		if w.has_meta("assault") and w.get_meta("assault") == &"bn3":
+			bn3_btn = w
+	check(lift_btn != null and bn3_btn != null and not bn3_btn.button_pressed, "el plan ofrece horas de levantamiento por sector y quién sale con el silbato")
+	lift_btn.pressed.emit()
+	bn3_btn.button_pressed = true
+	check(int(demo.battle.sectors[&"s1"]["lift_at"]) == 5700 and lift_btn.button_pressed, "elegir 07:35 en el sector 1 cambia el plan de la barrera")
+	check(demo.battle.plan["assault"][&"bn3"] == true, "marcar el 3rd Bn lo hace salir con el silbato")
+	demo.drawer.close()
 
 	# Menú radial (modo toque): Infantería -> Avanzar
 	demo.select_unit(&"bn1")
@@ -59,13 +78,13 @@ func _run() -> void:
 	var rc: Vector2 = demo.radial.center()
 	demo.radial._input(_touch(0, true, rc + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 110.0))
 	check(demo.radial.level() == 1, "tocar «Infantería» entra en su submenú")
-	demo.radial._input(_touch(0, true, demo.radial.center() + Vector2.from_angle(RadialMenu.angle_of(0, 3)) * 110.0))
+	demo.radial._input(_touch(0, true, demo.radial.center() + Vector2.from_angle(RadialMenu.angle_of(0, 4)) * 110.0))
 	check(demo.comms.sent_orders.size() == 1 and demo.comms.sent_orders[0]["kind"] == &"advance" and not demo.radial.is_open(),
 		"tocar «Avanzar» emite la orden a la unidad seleccionada y cierra el menú")
 	# Una opción «próximamente» no ordena
 	demo.open_orders_menu()
 	demo.radial.enter(1)
-	demo.radial._input(_touch(0, true, demo.radial.center() + Vector2(0, -110)))
+	demo.radial._input(_touch(0, true, demo.radial.center() + Vector2.from_angle(RadialMenu.angle_of(2, 3)) * 110.0))
 	check(demo.comms.sent_orders.size() == 1 and demo.radial.is_open(), "una opción «próximamente» no ordena ni cierra el menú")
 	demo.radial.close()
 
@@ -77,7 +96,7 @@ func _run() -> void:
 	var c0: Vector2 = demo.radial.center()
 	demo.radial._input(_drag(5, c0 + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 140.0))
 	var c1: Vector2 = demo.radial.center()
-	var hold_pos := c1 + Vector2.from_angle(RadialMenu.angle_of(1, 3)) * 140.0
+	var hold_pos := c1 + Vector2.from_angle(RadialMenu.angle_of(2, 4)) * 140.0
 	demo.radial._input(_drag(5, hold_pos))
 	demo.radial._input(_touch(5, false, hold_pos))
 	check(demo.comms.sent_orders.size() == 2 and demo.comms.sent_orders[1]["kind"] == &"hold" and not demo.radial.is_open(),
@@ -89,7 +108,7 @@ func _run() -> void:
 	demo._clock = float(demo.comms.sim.now)
 	demo._redraw_wires()
 	var ln: Dictionary = demo.comms.lines[&"bn2"]
-	var seen: bool = not ln["intact"] and demo.comms.hq_pos.distance_to(demo.comms.hq_pos.lerp(demo.comms.units[&"bn2"]["home"], ln["break_fraction"])) <= Comms.VISION_RADIUS
+	var seen: bool = not ln["intact"] and demo.comms.point_visible(demo.comms.hq_pos.lerp(demo.comms.units[&"bn2"]["home"], ln["break_fraction"]))
 	check(not ln["intact"] and (demo._fallen_pole.get(&"bn2", -1) >= 0) == seen,
 		"el poste de la rotura se ve caído solo si el corte está a la vista (corte visible: %s)" % str(seen))
 	check(demo._fallen_pole.get(&"bn1", -1) < 0, "la línea intacta mantiene todos sus postes en pie")
@@ -104,43 +123,27 @@ func _run() -> void:
 	demo.world.set_quality(demo.world.tier)
 	check(demo.world.has_node("Border"), "hay una línea que marca el límite de la zona de operaciones")
 
-	# Los soldados caen de a poco y dejan cuerpos; solo se dibujan los que el jugador puede ver
-	demo.death_rate = 2000.0
-	var t_hits := maxi(demo.comms.sim.now, 3100)  # bn2 pierde 200 hombres a los 2400 s y bn1 60 a los 3000 s
-	demo.comms.sim.run_until(t_hits)
-	demo._clock = float(t_hits)
-	for k in 12:
-		await process_frame
-	var expected_bodies: int = (200 + 60) / demo.world.crowd.men_per_soldier
-	check(demo.bodies.body_count() == expected_bodies, "las bajas de la sim dejan un cuerpo por soldado caído (%d de %d)" % [demo.bodies.body_count(), expected_bodies])
-	var in_view := 0
-	for b: Dictionary in demo.bodies._order:
-		if demo.comms.hq_pos.distance_to(b["pos"]) <= Comms.VISION_RADIUS:
-			in_view += 1
-	check(demo.bodies.drawn_count() == in_view and in_view < expected_bodies,
-		"solo se dibujan los cuerpos a la vista (%d de %d): la unidad que el jugador no ve no delata su suerte" % [demo.bodies.drawn_count(), expected_bodies])
-	check(demo.bodies.drawn_count() <= 60 / demo.world.crowd.men_per_soldier, "ningún cuerpo de la unidad que cayó fuera de la vista se dibuja")
-
-	# Bombardeo de ambiente: solo corre en batalla y escaramuza y con el tiempo en marcha
+	# El fuego que se ve sale del estado de la batalla: antes de la hora cero cae la barrera
 	cam.set_level(1, 0.0)
-	demo._speed = 1
-	var fired0: int = demo.ambient.fired
+	demo.go_front("s1", 0.0)
+	demo.set_speed(1)
+	var imp0: int = demo.fire.impacts
 	await create_timer(3.0).timeout
-	check(demo.ambient.active and demo.ambient.fired > fired0 and demo.fx.spawned_total > 0 and demo.fx.visible,
-		"en batalla las baterías disparan y dejan humo (%d disparos, %d bocanadas)" % [demo.ambient.fired, demo.fx.spawned_total])
-	demo._speed = 0
+	check(demo.fire.active and demo.fire.impacts > imp0 and demo.fx.spawned_total > 0 and demo.fx.visible,
+		"en batalla la barrera cae sobre la trinchera alemana y deja humo (%d impactos, %d bocanadas)" % [demo.fire.impacts, demo.fx.spawned_total])
+	demo.set_speed(0)
 	await process_frame
 	await process_frame
-	var f1: int = demo.ambient.fired
+	var f1: int = demo.fire.impacts
 	await create_timer(0.8).timeout
-	check(not demo.ambient.active and demo.ambient.fired == f1, "en pausa el bombardeo se detiene")
+	check(not demo.fire.active and demo.fire.impacts == f1, "en pausa el bombardeo se detiene")
 	cam.set_level(0, 0.0)
-	demo._speed = 1
+	demo.set_speed(1)
 	await process_frame
 	await process_frame
-	check(not demo.ambient.active and not demo.fx.visible, "en el nivel de mapa no hay humo ni fogonazos")
+	check(not demo.fire.active and not demo.fx.visible, "en el nivel de mapa no hay humo ni fogonazos")
+	demo.set_speed(0)
 	cam.set_level(1, 0.0)
-	demo._speed = 1
 
 	# Cajones laterales
 	demo.drawer.open("reports")
@@ -195,14 +198,14 @@ func _run() -> void:
 	demo._toggle_lang()
 
 	# El tiempo corre al ritmo elegido (60x: ~60 s de juego por segundo real)
-	demo._speed = 3
+	demo.set_speed(3)
 	var t0: int = demo.comms.sim.now
 	demo._clock = float(t0)
 	await create_timer(1.0).timeout
 	var advanced: int = demo.comms.sim.now - t0
 	check(advanced >= 30 and advanced <= 90, "a 60x el tiempo avanza ~60 s por segundo real (%d s)" % advanced)
 	# La bandeja recibe y agrupa los informes rutinarios (el primero sale a los 300 s)
-	demo._speed = 0
+	demo.set_speed(0)
 	var t700 := maxi(demo.comms.sim.now, 700)
 	demo.comms.sim.run_until(t700)
 	demo._clock = float(t700)
@@ -212,8 +215,56 @@ func _run() -> void:
 	var rows := ReportTray.group(demo.comms.inbox)
 	var routine_rows := rows.filter(func(r: Dictionary) -> bool: return r["type"] == "routine")
 	var singles := rows.size() - routine_rows.size()
-	check(routine_rows.size() == 2 and rows.size() < demo.comms.inbox.size(),
-		"con el tiempo pasado los rutinarios de las dos unidades se agrupan en 2 filas (%d reportes -> %d filas, %d importantes)" % [demo.comms.inbox.size(), rows.size(), singles])
+	check(routine_rows.size() == 3 and rows.size() < demo.comms.inbox.size(),
+		"con el tiempo pasado los rutinarios de los tres batallones se agrupan en 3 filas (%d reportes -> %d filas, %d importantes)" % [demo.comms.inbox.size(), rows.size(), singles])
+	var texts_ok := true
+	for r: Dictionary in demo.comms.inbox:
+		if ReportTray.report_text(demo.comms, r).contains(String(r["kind"]) + "\n"):
+			texts_ok = false
+	check(texts_ok, "todos los reportes tienen texto")
+
+	# La hora cero: aviso, plan bloqueado, y la batalla deja cuerpos (solo se dibujan los que se ven)
+	demo.death_rate = 4000.0
+	var alive0: Dictionary = demo._shown_alive.duplicate()
+	var bodies0: int = demo.bodies.body_count()  # los de la barrera de antes (los que aún caían se cuentan en alive0)
+	demo.comms.sim.run_until(Battle.ZERO_HOUR + 1800)
+	demo._clock = float(demo.comms.sim.now)
+	for k in 12:
+		await process_frame
+	check(demo.battle.started and demo._was_started and demo._toast.visible, "a la hora cero suenan los silbatos y se avisa")
+	check(lift_btn.disabled and demo._plan_locked.visible, "pasada la hora cero el plan queda bloqueado")
+	var shown_ok := true
+	var expected_bodies := 0
+	for id in demo._shown_alive:
+		var want: int = int(demo.comms.units[id]["strength"]) / demo.world.crowd.men_per_soldier
+		if absf(float(demo._shown_alive[id]) - want) > 0.01:
+			shown_ok = false
+		expected_bodies += int(ceil(alive0[id])) - int(ceil(demo._shown_alive[id]))
+	check(shown_ok and expected_bodies > 0, "los soldados dibujados siguen las bajas de la sim (%d caídos)" % expected_bodies)
+	check(demo.bodies.body_count() - bodies0 == expected_bodies, "cada soldado caído deja un cuerpo (%d de %d)" % [demo.bodies.body_count() - bodies0, expected_bodies])
+	var in_view := 0
+	for b: Dictionary in demo.bodies._order:
+		if demo.comms.point_visible(b["pos"]):
+			in_view += 1
+	check(demo.bodies.drawn_count() == in_view and in_view < demo.bodies.body_count(),
+		"solo se dibujan los cuerpos a la vista (%d de %d): lo que pasa en el sector 2 no se ve" % [demo.bodies.drawn_count(), demo.bodies.body_count()])
+	check(String(demo._view[&"g1"]["label"].text).contains(Strings.t("enemy_est")), "del enemigo solo se muestra una estimación")
+
+	# Fin del día: resultado, consejos de guerra y estado del cuerpo
+	demo.comms.sim.run_until(Battle.DAY_END + 10)
+	demo._clock = float(demo.comms.sim.now)
+	await process_frame
+	await process_frame
+	var es: EndScreen = demo.end_screen
+	check(demo.battle.ended and es.visible and es.phase == "result" and demo._speed == 0, "al terminar el día se pausa y sale el resultado (%s)" % str(demo.battle.result.get("rating")))
+	if not es.cases.is_empty():
+		es._show_phase("case")
+		for k in es.cases.size():
+			es.verdict(Discipline.VERDICTS[k % 3])
+	else:
+		es._show_phase("final")
+	check(es.phase == "final" and int(es.state["executed"]) + int(es.state["punished"]) + int(es.state["absolved"]) == es.cases.size(),
+		"cada acusado recibe su veredicto y se ve cómo queda el cuerpo (%d casos)" % es.cases.size())
 
 	print("\n%s" % ("TODO OK" if _failed == 0 else "FALLARON %d" % _failed))
 	_done = true

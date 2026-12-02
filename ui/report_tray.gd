@@ -125,6 +125,9 @@ static func report_text(comms: Comms, r: Dictionary) -> String:
 		&"sitrep": body = Strings.t("r_sitrep") % [Strings.t(String(r["status"])), r["strength"]]
 		&"casualties": body = Strings.t("r_casualties") % [r["extra"]["losses"], r["strength"]]
 		&"line_check": body = Strings.t("r_line_cut") if r["extra"]["was_cut"] else Strings.t("r_line_ok")
+		&"zero_hour", &"pinned", &"routed", &"rallied", &"captured", &"assault_failed", &"friendly_fire", &"counter_repulsed", &"crawled_back":
+			body = Strings.t("r_" + String(r["kind"]))
+		_: body = String(r["kind"])
 	return "%s  %s — %s\n%s" % [
 		Strings.clock(r["received_at"]), name, body,
 		Strings.t("report_meta") % [Strings.clock(r["observed_at"]), Strings.t(String(r["channel"]))]]

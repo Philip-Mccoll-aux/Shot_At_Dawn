@@ -39,8 +39,10 @@ func triangles_per_soldier(asset_key: String = "british_infantry") -> int:
 
 ## Crea una formación de `count` soldados mirando hacia +X (hacia el enemigo).
 ## Devuelve el nodo que se mueve (posición xz).
+## `facing`: hacia dónde mira la formación (por defecto -PI/2 = hacia +X, hacia el enemigo; los alemanes,
+## PI/2, hacia el oeste).
 func add_formation(count: int, spacing: float, columns: int, tint: Color, walking: bool,
-		asset_key: String = "british_infantry") -> Node3D:
+		asset_key: String = "british_infantry", facing: float = -PI * 0.5) -> Node3D:
 	var form := Node3D.new()
 	var rng := RandomNumberGenerator.new()  # visual: no es el RNG de la sim
 	rng.seed = count * 31 + columns
@@ -60,8 +62,9 @@ func add_formation(count: int, spacing: float, columns: int, tint: Color, walkin
 		var rank := s / columns  # en profundidad, hacia atrás (-X)
 		var z := (file - columns * 0.5) * spacing + rng.randf_range(-0.5, 0.5) * spacing * 0.4
 		var x := -rank * spacing * 1.4 + rng.randf_range(-0.5, 0.5) * spacing * 0.4
-		var yaw := -PI * 0.5 + rng.randf_range(-0.15, 0.15)
-		transforms.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0, z)))
+		var turn := facing + PI * 0.5
+		var yaw := facing + rng.randf_range(-0.15, 0.15)
+		transforms.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0, z).rotated(Vector3.UP, turn)))
 	for lod in 3:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -205,6 +208,13 @@ static func set_alive(form: Node3D, alive: int) -> void:
 	for c in form.get_children():
 		var mmi := c as MultiMeshInstance3D
 		mmi.multimesh.visible_instance_count = clampi(alive, 0, mmi.multimesh.instance_count)
+
+
+## 0 = de pie, 1 = pegados al suelo (clavados en los cráteres o asomando del parapeto).
+static func set_crouch(form: Node3D, amount: float) -> void:
+	for c in form.get_children():
+		if c.name == "lod0" or c.name == "lod1" or c.name == "lod2":
+			((c as MultiMeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("crouch", amount)
 
 
 static func set_walking(form: Node3D, walking: bool) -> void:

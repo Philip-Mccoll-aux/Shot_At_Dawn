@@ -102,3 +102,8 @@ func shell_burst(pos: Vector3) -> void:
 	for k in _n(8):
 		puff(Kind.SMOKE, pos + Vector3(0, 3, 0), _rng.randf_range(16.0, 28.0), _rng.randf_range(20.0, 32.0),
 			0.25 + k * 1.1, _rng.randf_range(25.0, 55.0), Vector2(8.0, 3.0) + Vector2(_rng.randf_range(-2, 2), _rng.randf_range(-2, 2)))
+
+
+## Fogonazo diminuto de una ametralladora o un fusil (se ve parpadear la trinchera enemiga).
+func mg_flash(pos: Vector3) -> void:
+	puff(Kind.FLASH, pos, 1.8, 0.09)
