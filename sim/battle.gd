@@ -43,6 +43,7 @@ const LIFT_DELAY := 60  # s desde la orden hasta que las baterías levantan
 const MISSION_PREP := 120
 const MISSION_LENGTH := 600
 const COUNTERATTACK_AFTER := 3600
+const SUPPORT_DELAY := 900  # el relevo tarda en cruzar la tierra de nadie
 const HOLD_STRENGTH := 300  # hombres necesarios para rechazar el contraataque
 const CASUALTY_REPORT_EVERY := 80
 const TRENCH_TOL := 40.0  # a menos de esto de la línea de su trinchera, una unidad está «en su trinchera»
@@ -116,6 +117,9 @@ func _init(comms_: Comms) -> void:
 	sim.on(&"zero_hour", _on_zero_hour)
 	sim.on(&"battle_end", func(_s: Simulation, _d: Dictionary) -> void: end_battle(&"day_end"))
 	sim.on(&"counterattack", _on_counterattack)
+	sim.on(&"support_up", func(_s: Simulation, d: Dictionary) -> void:
+		if not ended and sectors[d["sector"]]["captured"]:
+			_support_follows(d["sector"], d["taker"]))
 	sim.on(&"lie_out", _on_lie_out)
 	comms.speed_factor = speed_factor
 	comms.target_adjust = _adjust_target
@@ -799,7 +803,7 @@ func _capture(sid: StringName, id: StringName) -> void:
 	comms.report(id, &"captured")
 	events.append({"t": sim.now, "kind": &"captured", "unit": id, "pos": comms.position_of(id, sim.now), "sector": sid})
 	sim.schedule(COUNTERATTACK_AFTER, &"counterattack", {"sector": sid, "captured_at": sim.now})
-	_support_follows(sid, id)
+	sim.schedule(SUPPORT_DELAY, &"support_up", {"sector": sid, "taker": id})
 
 
 ## Relevo: el batallón de apoyo del sector, si está quieto y entero, sale por su cuenta hacia la trinchera

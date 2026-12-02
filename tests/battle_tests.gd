@@ -649,6 +649,8 @@ func test_support_follows() -> void:
 	var sup: Dictionary = b.comms.units[&"bn10"]
 	check(sup["status"] == &"holding", "el apoyo empieza quieto")
 	b._capture(&"s5", &"bn5")
+	check(sup["status"] == &"holding", "el relevo no sale al instante")
+	b.sim.run_until(b.sim.now + Battle.SUPPORT_DELAY + 5)
 	check(sup["status"] == &"advancing" and b.events.any(func(e: Dictionary) -> bool: return e["kind"] == &"support_up"),
 		"al tomarse la trinchera el batallón de apoyo del sector sale a relevar")
 	var other: Dictionary = b.comms.units[&"bn9"]
