@@ -47,7 +47,7 @@ static func _british_lod0() -> ArrayMesh:
 		m.add_box(Vector3(side * 0.26, 1.24, -0.10), Vector3(0.09, 0.46, 0.10), KHAKI, arm)  # brazo
 	m.add_box(Vector3(0, 1.57, 0.0), Vector3(0.16, 0.20, 0.18), SKIN)  # cabeza
 	m.add_frustum(Vector3(0, 1.64, 0.0), 0.20, 0.10, 0.10, 8, HELMET)  # casco Brodie
-	m.add_frustum(Vector3(0, 1.635, 0.0), 0.26, 0.21, 0.025, 8, HELMET)  # ala ancha del Brodie
+	m.add_frustum(Vector3(0, 1.635, 0.0), 0.225, 0.20, 0.02, 8, HELMET)  # ala ancha del Brodie
 	m.add_box(Vector3(-0.21, 0.88, 0.07), Vector3(0.07, 0.16, 0.12), WOOD)  # cantimplora forrada
 	m.add_box(Vector3(0.17, 0.86, 0.12), Vector3(0.05, 0.22, 0.10), STEEL)  # pala de trinchera
 	for side in [-1.0, 1.0]:  # manos
