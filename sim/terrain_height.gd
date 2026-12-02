@@ -16,9 +16,11 @@ func _init(seed_value: int = 1916) -> void:
 	_broad.fractal_octaves = 3
 	_fine.seed = seed_value + 1
 	_fine.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	_fine.frequency = 0.025
-	_fine.fractal_octaves = 2
+	# Lomas pequeñas de ~80 m: el relieve fino de antes (40 y 20 m) no lo podía representar la malla lejana
+	# del terreno y los soldados, los árboles y los cuerpos quedaban enterrados de lejos.
+	_fine.frequency = 0.012
+	_fine.fractal_octaves = 1
 
 
 func height_at(x: float, z: float) -> float:
-	return base_height + _broad.get_noise_2d(x, z) * 42.0 + _fine.get_noise_2d(x, z) * 2.2
+	return base_height + _broad.get_noise_2d(x, z) * 42.0 + _fine.get_noise_2d(x, z) * 1.8

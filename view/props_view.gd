@@ -125,7 +125,8 @@ func _build_craters(entries: Array, height_tex: Texture2D, rect: Rect2) -> void:
 			cells[c] = []
 		cells[c].append(i)
 	var mat := ShaderMaterial.new()
-	mat.shader = DECAL_SHADER
+	mat.shader = DRAPE_SHADER  # cada vértice sobre el suelo: en una ladera el cráter no se entierra ni flota
+	mat.set_shader_parameter("lift", 0.1)
 	mat.set_shader_parameter("height_tex", height_tex)
 	mat.set_shader_parameter("terrain_origin", rect.position)
 	mat.set_shader_parameter("terrain_size", rect.size)

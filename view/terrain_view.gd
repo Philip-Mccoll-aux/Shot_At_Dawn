@@ -6,7 +6,7 @@ extends Node3D
 
 const CHUNK := 250.0
 const LOD0_SEGMENTS := 30  # por lado de chunk (antes 40: 44 % menos triángulos cerca)
-const LOD1_SEGMENTS := 8  # por lado de chunk
+const LOD1_SEGMENTS := 12  # por lado de chunk (con 8 la malla lejana enterraba a los soldados hasta 2,8 m)
 const SKIRT := 6.0
 
 var lod0_range: float = 700.0

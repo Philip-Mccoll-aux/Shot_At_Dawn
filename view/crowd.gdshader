@@ -37,7 +37,7 @@ void vertex() {
 		VERTEX.z += sin(phase + side) * 0.20 * leg;
 		bob = abs(sin(phase)) * 0.04;
 	}
-	VERTEX.y += (h - origin.y) + bob;
+	VERTEX.y += (h - origin.y) + bob + crowd_lift(placed, CAMERA_POSITION_WORLD);
 	VERTEX += lag_local;
 	v_color = COLOR.rgb; // ya en lineal (LowPoly lo guarda así)
 	v_var = fract(id * 0.61803);

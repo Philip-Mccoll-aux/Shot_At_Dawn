@@ -51,3 +51,8 @@ uniform float grow_max = 2.4;
 float crowd_grow(vec3 origin, vec3 cam) {
 	return clamp(distance(origin, cam) / grow_from, 1.0, grow_max);
 }
+
+// Igual que en prop.gdshader: un poco más arriba cuanto más lejos, por la malla gruesa del terreno lejano.
+float crowd_lift(vec3 origin, vec3 cam) {
+	return min(distance(origin, cam) * 0.0016, 1.2);
+}

@@ -20,7 +20,7 @@ void vertex() {
 	vec3 placed = crowd_apply_lag(VERTEX, MODEL_MATRIX, float(INSTANCE_ID), height_tex, terrain_origin, terrain_size);
 	vec2 uv = (placed.xz - terrain_origin) / terrain_size;
 	VERTEX.y *= 1.0 - 0.75 * crouch;
-	VERTEX.y += textureLod(height_tex, uv, 0.0).r - origin.y;
+	VERTEX.y += textureLod(height_tex, uv, 0.0).r - origin.y + crowd_lift(placed, CAMERA_POSITION_WORLD);
 	v_color = COLOR.rgb;
 }
 

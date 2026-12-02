@@ -15,7 +15,7 @@ varying vec4 v_col;
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	vec2 uv = (origin.xz - terrain_origin) / terrain_size;
-	float extra = distance(origin, CAMERA_POSITION_WORLD) * 0.006;  // ver ground_drape.gdshader
+	float extra = min(distance(origin, CAMERA_POSITION_WORLD) * 0.0016, 1.2);  // ver ground_drape.gdshader
 	VERTEX.y += textureLod(height_tex, uv, 0.0).r - origin.y + lift + extra;
 	v_col = COLOR;
 }
