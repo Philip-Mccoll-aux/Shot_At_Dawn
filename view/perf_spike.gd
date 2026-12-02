@@ -12,6 +12,7 @@ var world := WorldView.new()
 var hud := PerfHud.new()
 var _forms: Array[Dictionary] = []
 var _t: float = 0.0
+var _start_ms: int = 0
 var _perf_seconds: float = 0.0
 var _samples: Array[float] = []
 var _soldiers: int = 0
@@ -21,6 +22,7 @@ var _soldiers_override: int = -1
 
 
 func _ready() -> void:
+	_start_ms = Time.get_ticks_msec()
 	var args := _parse_args()
 	world.tier = int(args["tier"]) if args.has("tier") else WorldView.auto_tier()
 	# Aislar factores: --shadows=0|1 --scale=0.75 --lod0=600 --far=2000 --fog=0.001 --soldiers=2000
@@ -54,6 +56,12 @@ func _ready() -> void:
 		world.camera.focus_on(fx, float(args["dist"]))
 		world.camera.pitch = deg_to_rad(float(args.get("pitch", "35")))
 		world.camera.focus_on(fx)
+
+
+## Segundos de reloj real desde el arranque. Se usa en vez de acumular `delta` porque Godot limita
+## el delta de los frames muy lentos y la medición duraría mucho más de lo pedido.
+func _wall() -> float:
+	return (Time.get_ticks_msec() - _start_ms) / 1000.0
 
 
 func _parse_args() -> Dictionary:
@@ -100,20 +108,20 @@ func _process(delta: float) -> void:
 		(f["node"] as Node3D).position = Vector3(p.x, 0, p.y)
 	if _perf_seconds > 0.0:
 		_run_flythrough(delta)
-	if _shot_path != "" and _t > 3.0:
+	if _shot_path != "" and _wall() > 3.0:
 		get_viewport().get_texture().get_image().save_png(_shot_path)
 		get_tree().quit()
 
 
 ## Recorrido de cámara automático para medir: acerca y aleja para cruzar los LOD.
 func _run_flythrough(delta: float) -> void:
-	var k := _t / _perf_seconds
+	var k := _wall() / _perf_seconds
 	world.camera.yaw = k * TAU
 	world.camera.distance = 60.0 + 540.0 * (0.5 + 0.5 * sin(k * TAU * 2.0))
 	world.camera.focus_on(Vector2(700, -200))
-	if _t > 2.0:  # se descartan los primeros segundos (compilación de shaders)
+	if _wall() > 2.0:  # se descartan los primeros segundos (compilación de shaders)
 		_samples.append(delta)
-	if _t >= _perf_seconds:
+	if _wall() >= _perf_seconds:
 		_finish()
 
 

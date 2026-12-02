@@ -7,8 +7,18 @@ SECS="${2:-20}"
 run() {
   local label="$1"; shift
   printf '%-28s ' "$label"
-  "$GODOT" --path . res://scenes/perf_spike.tscn -- --perf-run="$SECS" "$@" 2>&1 \
-    | grep '^PERF' | sed -E 's/.*"avg_fps":([0-9.]+).*"p95_frame_ms":([0-9.]+).*"scale_applied":([0-9.]+).*"worst_frame_ms":([0-9.]+).*/fps \1  p95 \2 ms  peor \4 ms  (escala \3)/'
+  # Límite duro: si algo se cuelga, se mata el proceso en vez de esperar para siempre.
+  local out
+  out=$(timeout --signal=KILL $((SECS + 60)) "$GODOT" --path . res://scenes/perf_spike.tscn -- --perf-run="$SECS" "$@" 2>&1)
+  local rc=$?
+  local line
+  line=$(echo "$out" | grep '^PERF' | sed -E 's/.*"avg_fps":([0-9.]+).*"p95_frame_ms":([0-9.]+).*"scale_applied":([0-9.]+).*"worst_frame_ms":([0-9.]+).*/fps \1  p95 \2 ms  peor \4 ms  (escala \3)/')
+  if [ -n "$line" ]; then
+    echo "$line"
+  else
+    echo "SIN RESULTADO (código $rc$([ $rc -eq 137 ] && echo ', colgado: se mató'))"
+    echo "$out" | grep -iE "error|shader" | head -5 | sed 's/^/    /'
+  fi
 }
 run "base Low (2000 sold.)"  --tier=0
 run "Low + sombras"          --tier=0 --shadows=1
