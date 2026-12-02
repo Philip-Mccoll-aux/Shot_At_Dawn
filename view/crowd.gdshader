@@ -2,28 +2,36 @@ shader_type spatial;
 render_mode cull_back, diffuse_lambert, specular_disabled;
 
 // Multitud de soldados: cada instancia se posa sobre el terreno en la GPU leyendo la textura
-// de alturas, así la CPU solo mueve un nodo por formación.
-// Supone que el nodo de la formación no tiene rotación ni escala y está a y = 0.
+// de alturas, y camina moviendo las piernas en el vertex shader (sin coste de CPU por soldado).
+// Supone que la formación solo gira sobre Y y está a y = 0. El color viene del vértice (paleta
+// del modelo) multiplicado por `tint` (color de facción).
 
 uniform sampler2D height_tex : filter_linear, repeat_disable;
 uniform vec2 terrain_origin = vec2(0.0);
 uniform vec2 terrain_size = vec2(1000.0);
-uniform vec4 albedo : source_color = vec4(0.35, 0.32, 0.2, 1.0);
+uniform vec4 tint : source_color = vec4(1.0);
 uniform float walk = 0.0; // 0 = parado, 1 = camina
-uniform float body_lift = 0.85;
+uniform float gain = 1.7; // compensa la luz tenue de la escena para que el caqui se lea a distancia
 
+varying vec3 v_color;
 varying float v_var;
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	vec2 uv = (origin.xz - terrain_origin) / terrain_size;
 	float h = textureLod(height_tex, uv, 0.0).r;
-	float bob = walk * abs(sin(TIME * 5.0 + float(INSTANCE_ID) * 1.7)) * 0.07;
-	VERTEX.y += body_lift + (h - origin.y) + bob;
-	v_var = fract(float(INSTANCE_ID) * 0.61803);
+	float id = float(INSTANCE_ID);
+	float phase = TIME * 6.0 + id * 1.7;
+	float leg = smoothstep(0.85, 0.1, VERTEX.y);
+	float side = VERTEX.x >= 0.0 ? 3.14159 : 0.0;
+	VERTEX.z += walk * sin(phase + side) * 0.20 * leg;
+	float bob = walk * abs(sin(phase)) * 0.04;
+	VERTEX.y += (h - origin.y) + bob;
+	v_color = pow(COLOR.rgb, vec3(2.2));
+	v_var = fract(id * 0.61803);
 }
 
 void fragment() {
-	ALBEDO = albedo.rgb * (0.8 + 0.4 * v_var);
+	ALBEDO = v_color * tint.rgb * gain * (0.85 + 0.3 * v_var);
 	ROUGHNESS = 1.0;
 }

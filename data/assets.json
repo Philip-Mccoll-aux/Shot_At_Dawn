@@ -1,0 +1,7 @@
+{
+  "british_infantry": {
+    "lods": ["procedural:british", "procedural:british"],
+    "fallback": "british",
+    "notes": "LOD0 <= 160 tris (cerca), LOD1 <= 48 tris (lejos). Para usar un modelo real, sustituir por 'res://assets/models/archivo.glb'."
+  }
+}

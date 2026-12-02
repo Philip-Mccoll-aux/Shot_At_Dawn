@@ -126,7 +126,7 @@ func _build_world_objects() -> void:
 	for id in comms.units:
 		var u: Dictionary = comms.units[id]
 		var form := world.crowd.add_formation(
-			int(u["start_strength"]) / world.crowd.men_per_soldier, 2.2, 25, Color(0.36, 0.33, 0.20), false)
+			int(u["start_strength"]) / world.crowd.men_per_soldier, 2.2, 25, Color.WHITE, false)
 		var marker := _make_marker()
 		add_child(marker["root"])
 		var spark := MeshInstance3D.new()
@@ -242,11 +242,11 @@ func _sync_world() -> void:
 		var v: Dictionary = _view[id]
 		var u: Dictionary = comms.units[id]
 		var seen := comms.is_visible(id)
-		var form: MultiMeshInstance3D = v["form"]
+		var form: Node3D = v["form"]
 		form.visible = seen
 		if seen:
 			var p := comms.position_of(id, _clock)
-			form.position = Vector3(p.x - 27.0, 0, p.y)
+			form.position = Vector3(p.x, 0, p.y)
 			CrowdView.set_alive(form, int(u["strength"]) / world.crowd.men_per_soldier)
 			CrowdView.set_walking(form, u["status"] == &"advancing" or u["status"] == &"retreating")
 		var marker: Node3D = v["marker"]

@@ -64,7 +64,7 @@ func _parse_args() -> Dictionary:
 
 func _spawn() -> void:
 	for f in FORMATIONS:
-		var mmi := world.crowd.add_formation(SOLDIERS_PER_FORMATION, 2.2, 25, Color(0.36, 0.33, 0.20), true)
+		var mmi := world.crowd.add_formation(SOLDIERS_PER_FORMATION, 2.2, 25, Color.WHITE, true)
 		_forms.append({
 			"node": mmi,
 			"start": Vector2(300 + 90 * f, -400 + 80 * f),
