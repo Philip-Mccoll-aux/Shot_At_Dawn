@@ -85,6 +85,7 @@ var death_rate: float = 30.0
 var _shown_alive: Dictionary = {}  # id -> soldados dibujados (fraccionario: caen de a poco)
 var _ragged: Dictionary = {}  # id -> 0..1, cuánto se desordenó la ola al avanzar
 var _smoke_t: float = 0.0
+var _last_hit: Dictionary = {}  # id -> reloj de la última baja vista
 var _crouch_cur: Dictionary = {}  # id -> agachado suavizado
 var _move_dir: Dictionary = {}  # id -> última dirección de avance
 ## Alcance de dibujo de los objetos del campo según la calidad (Baja, Media, Alta).
@@ -843,6 +844,7 @@ func _sync_world(delta: float) -> void:
 		var old: float = _shown_alive[id]
 		var now_shown := CrowdView.step_alive(old, target, death_rate, delta)
 		if int(ceil(now_shown)) < int(ceil(old)):
+			_last_hit[id] = _clock
 			var at: Vector2 = comms.position_of(id, _clock)
 			for i in range(int(ceil(now_shown)), int(ceil(old))):
 				var off := CrowdView.lag_offset(form, i, world.height.height_at)
@@ -867,6 +869,8 @@ func _sync_world(delta: float) -> void:
 			var down := 0.0
 			if u["status"] == &"pinned" or u.get("crawling", false):
 				down = 1.0  # pegados al suelo
+			elif friendly and u["status"] == &"advancing" and _clock - float(_last_hit.get(id, -999.0)) < 14.0:
+				down = 0.8  # bajo fuego: la sección se tira a tierra por iniciativa y luego sigue
 			elif not friendly and not u.get("routed", false):
 				down = 0.55  # asomando del parapeto
 			var cur_c: float = _crouch_cur.get(id, 0.0)
