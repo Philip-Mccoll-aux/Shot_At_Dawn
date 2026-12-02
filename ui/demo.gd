@@ -33,6 +33,10 @@ var _frames: int = 0
 
 func _ready() -> void:
 	comms = DemoScenario.build(1916, true)
+	world.tier = WorldView.auto_tier()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--tier="):
+			world.tier = int(arg.substr(7))
 	add_child(world)
 	world.build(1916)
 	_build_world_objects()

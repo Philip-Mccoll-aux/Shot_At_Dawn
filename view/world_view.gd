@@ -17,6 +17,9 @@ var terrain := TerrainView.new()
 var crowd := CrowdView.new()
 var camera := RtsCamera.new()
 var tier: int = 1
+## Ajustes sueltos que pisan el nivel de calidad (para aislar factores al medir):
+## claves "lod0", "far", "fog", "shadows", "scale".
+var overrides: Dictionary = {}
 
 var _env := Environment.new()
 var _light := DirectionalLight3D.new()
@@ -54,9 +57,22 @@ func build(seed_value: int = 1916) -> void:
 	set_quality(tier)
 
 
+## Elige un nivel según la GPU detectada. Heurística conservadora: ante la duda, el medio.
+static func auto_tier() -> int:
+	var gpu := RenderingServer.get_video_adapter_name().to_lower()
+	for weak in ["v3d", "vc4", "videocore", "llvmpipe", "softpipe", "swrast", "mali", "panfrost", "adreno", "powervr"]:
+		if weak in gpu:
+			return 0
+	for strong in ["nvidia", "geforce", "rtx", "gtx", "radeon rx"]:
+		if strong in gpu:
+			return 2
+	return 1
+
+
 func set_quality(t: int) -> void:
 	tier = clampi(t, 0, TIERS.size() - 1)
-	var q: Dictionary = TIERS[tier]
+	var q: Dictionary = (TIERS[tier] as Dictionary).duplicate()
+	q.merge(overrides, true)
 	terrain.set_lod0_range(q["lod0"])
 	camera.camera.far = q["far"]
 	_env.fog_density = q["fog"]

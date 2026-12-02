@@ -36,14 +36,32 @@ Opciones de la demo para pruebas automáticas: `--script="1000,order,bn2,advance
 
 ## Resultados
 
-- Pruebas del núcleo: 27 verificaciones pasan (cola, determinismo, canales, corte silencioso, patrulla, replay).
-- Probado con renderizado por software (llvmpipe, Mesa) en el contenedor: carga sin errores y las capturas muestran terreno, soldados sobre el relieve, interfaz y niebla.
-  **Eso no mide la Pi.** Los fps de llvmpipe no significan nada para tu hardware.
-- Pendiente: la medición real en la Pi 4B con el comando de arriba.
+- Pruebas del núcleo: 27 verificaciones pasan, **tanto en x86 (contenedor) como en la Raspberry Pi 4B (ARM)** con resultados idénticos: la simulación es determinista entre arquitecturas.
+- **Rendimiento medido en la Pi 4B 8 GB** (GPU V3D 4.2, renderizador de compatibilidad, 30 s de recorrido de cámara):
+
+| Nivel | Soldados | fps medios | p95 frame | Peor frame |
+|---|---|---|---|---|
+| Low | 800 | 49,3 | 26 ms | 35 ms |
+| Medium | 1400 | 35,7 | 33 ms | 50 ms |
+| High | 2000 | 15,0 | 87 ms | 100 ms |
+
+  **Low cumple los 30 fps** y es el nivel base de la Pi. Medium queda en el límite. High es solo para PC.
+  El spike es la versión más barata del juego (sin humo, efectos ni interfaz completa); la holgura de Low se irá gastando.
+- El cuello de botella es la GPU (relleno y soldados), no el lenguaje: ~40 mil triángulos y 35 llamadas de dibujo en Low.
+- `scaling_3d_scale` sí funciona con el renderizador de compatibilidad en Godot 4.3 (comprobado con llvmpipe: escala 0,4 sube los fps de 38 a 51).
+- Se elige el nivel automáticamente según la GPU (`WorldView.auto_tier()`); `--tier=N` lo fuerza.
+
+### Aislar qué pesa más
+
+```bash
+tools/perf_matrix.sh ~/Godot_v4.3-stable_linux.arm64 20
+```
+
+Mide Low con una sola variante a la vez (sombras, escala 1,0 y 0,5, 2000 y 0 soldados, distancia
+de detalle, horizonte, niebla). Tarda unos 4 minutos. Hay que ejecutarlo en el escritorio de la Pi.
 
 ## Cosas a vigilar
 
-- **Pi**: no he podido comprobar que el escalado 3D (`scaling_3d_scale`) funcione con el renderizador de compatibilidad en la 4.3. Si no tiene efecto, la calidad Baja no baja la resolución y habrá que usar otra vía.
 - **Dibujo del terreno**: 88 chunks × 2 LOD son muchas llamadas de dibujo cuando se ve todo el mapa desde lejos (~120 medidas con la demo). Si pesa en la Pi, fusionar chunks lejanos.
 - **Soldados**: 60 triángulos cada uno es mucho para el presupuesto; se bajará con un modelo más simple o impostores.
 - **Tedio de la bandeja**: los informes rutinarios cada 5 min llenan la bandeja. Hay que agrupar o filtrar los rutinarios (Iteración 2).

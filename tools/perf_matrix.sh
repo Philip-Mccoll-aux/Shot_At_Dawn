@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Mide el spike con una variante a la vez para aislar qué factor pesa más.
+# Uso (desde la carpeta del repo, en el escritorio de la Pi):
+#   tools/perf_matrix.sh ~/Godot_v4.3-stable_linux.arm64 [segundos]
+GODOT="${1:?uso: perf_matrix.sh RUTA_A_GODOT [segundos]}"
+SECS="${2:-20}"
+run() {
+  local label="$1"; shift
+  printf '%-28s ' "$label"
+  "$GODOT" --path . res://scenes/perf_spike.tscn -- --perf-run="$SECS" "$@" 2>&1 \
+    | grep '^PERF' | sed -E 's/.*"avg_fps":([0-9.]+).*"p95_frame_ms":([0-9.]+).*"scale_applied":([0-9.]+).*"worst_frame_ms":([0-9.]+).*/fps \1  p95 \2 ms  peor \4 ms  (escala \3)/'
+}
+run "base Low"               --tier=0
+run "Low + sombras"          --tier=0 --shadows=1
+run "Low + escala 1.0"       --tier=0 --scale=1.0
+run "Low + escala 0.5"       --tier=0 --scale=0.5
+run "Low + 2000 soldados"    --tier=0 --soldiers=2000
+run "Low + 0 soldados"       --tier=0 --soldiers=0
+run "Low + lod0 900 m"       --tier=0 --lod0=900
+run "Low + horizonte 3500 m" --tier=0 --far=3500
+run "Low + sin niebla"       --tier=0 --fog=0

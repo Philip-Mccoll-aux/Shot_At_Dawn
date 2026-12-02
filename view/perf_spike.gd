@@ -16,12 +16,19 @@ var _perf_seconds: float = 0.0
 var _samples: Array[float] = []
 var _soldiers: int = 0
 var _shot_path: String = ""
+var _soldiers_override: int = -1
 
 
 func _ready() -> void:
 	var args := _parse_args()
-	if args.has("tier"):
-		world.tier = int(args["tier"])
+	world.tier = int(args["tier"]) if args.has("tier") else WorldView.auto_tier()
+	# Aislar factores: --shadows=0|1 --scale=0.75 --lod0=600 --far=2000 --fog=0.001 --soldiers=2000
+	if args.has("shadows"): world.overrides["shadows"] = args["shadows"] == "1"
+	if args.has("scale"): world.overrides["scale"] = float(args["scale"])
+	if args.has("lod0"): world.overrides["lod0"] = float(args["lod0"])
+	if args.has("far"): world.overrides["far"] = float(args["far"])
+	if args.has("fog"): world.overrides["fog"] = float(args["fog"])
+	if args.has("soldiers"): _soldiers_override = int(args["soldiers"])
 	add_child(world)
 	world.build()
 	add_child(hud)
@@ -71,6 +78,8 @@ func _apply_density() -> void:
 	_soldiers = 0
 	for f in _forms:
 		var n := int(SOLDIERS_PER_FORMATION * mult)
+		if _soldiers_override >= 0:
+			n = mini(_soldiers_override / FORMATIONS, SOLDIERS_PER_FORMATION)
 		CrowdView.set_alive(f["node"], n)
 		_soldiers += n
 
@@ -116,6 +125,9 @@ func _finish() -> void:
 		"adapter": RenderingServer.get_video_adapter_name(),
 		"renderer": ProjectSettings.get_setting("rendering/renderer/rendering_method"),
 		"tier": WorldView.TIERS[world.tier]["name"],
+		"overrides": world.overrides,
+		"scale_applied": get_viewport().scaling_3d_scale,
+		"window": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y],
 		"soldiers": _soldiers,
 		"avg_fps": snappedf(1.0 / maxf(avg, 0.0001), 0.1),
 		"p95_frame_ms": snappedf(p95 * 1000.0, 0.1),
