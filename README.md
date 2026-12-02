@@ -10,6 +10,17 @@ no ves el campo de batalla, ves reportes con retraso; no controlas unidades, emi
 
 Godot 4.3+ (estándar, no .NET).
 
+## Actualizar tras un `git pull`
+
+Godot solo registra las clases nuevas (`class_name`) al importar el proyecto. Si no se reimporta, el
+juego falla con errores como `Identifier "X" not declared` y el mundo 3D no se construye. Usa:
+
+```bash
+tools/update.sh ~/Godot_v4.3-stable_linux.arm64     # git pull + importar
+```
+
+(`tools/perf_matrix.sh` ya importa por su cuenta.)
+
 ## Ejecutar
 
 ```bash

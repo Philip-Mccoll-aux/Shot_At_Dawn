@@ -4,6 +4,9 @@
 #   tools/perf_matrix.sh ~/Godot_v4.3-stable_linux.arm64 [segundos]
 GODOT="${1:?uso: perf_matrix.sh RUTA_A_GODOT [segundos]}"
 SECS="${2:-20}"
+# Reimporta primero: tras un `git pull`, Godot no conoce las clases nuevas hasta importar.
+echo "Importando el proyecto..."
+"$GODOT" --headless --path . --import >/dev/null 2>&1
 run() {
   local label="$1"; shift
   printf '%-28s ' "$label"

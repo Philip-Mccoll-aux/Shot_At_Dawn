@@ -36,6 +36,9 @@ func _ready() -> void:
 	if args.has("soldiers"): _soldiers_override = int(args["soldiers"])
 	add_child(world)
 	world.build()
+	if world.camera == null or world.crowd == null or world.terrain == null:
+		_fail("el mundo 3D no se construyó")
+		return
 	add_child(hud)
 	hud.tier_requested.connect(_on_tier)
 	hud.extra_info = func() -> String:
@@ -100,7 +103,18 @@ func _on_tier(t: int) -> void:
 	_apply_density()
 
 
+## Sale con código 2 y un mensaje claro en vez de quedarse colgado.
+func _fail(reason: String) -> void:
+	printerr("PERF_ERROR: %s. Suele pasar tras `git pull` si no se reimportó el proyecto; ejecuta:\n  godot --headless --path . --import   (o tools/update.sh)" % reason)
+	get_tree().quit(2)
+
+
 func _process(delta: float) -> void:
+	if _perf_seconds > 0.0 and _wall() > _perf_seconds + 15.0:
+		_fail("la medición no terminó a tiempo")
+		return
+	if world.camera == null:
+		return
 	_t += delta
 	for f in _forms:
 		var along: float = fposmod(_t * 1.2 + f["phase"], 500.0)
