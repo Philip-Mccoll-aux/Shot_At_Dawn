@@ -813,14 +813,14 @@ func _ambient(delta: float) -> void:
 	var focus := Vector2(world.camera.focus.x, world.camera.focus.z)
 	_smoke_t -= delta
 	if _smoke_t <= 0.0:
-		_smoke_t = 1.6
+		_smoke_t = 1.6 if not battle.started else (0.9 if battle.sim.now < Battle.ZERO_HOUR + 3600 else 1.2)  # más humo en lo más duro
 		for v: Dictionary in SommeMap.VILLAGES:
 			if bool(v["trees"]):
 				continue  # solo los pueblos arrasados del lado alemán
 			var c: Vector2 = v["center"]
 			if c.distance_to(focus) < 1300.0:
 				fx.puff(FxView.Kind.SMOKE, _ground(c + Vector2(_body_rng.randf_range(-12.0, 12.0), _body_rng.randf_range(-12.0, 12.0)), 3.0),
-					_body_rng.randf_range(10.0, 16.0), _body_rng.randf_range(14.0, 20.0), 0.0, _body_rng.randf_range(35.0, 55.0), Vector2(14.0, 3.0))
+					_body_rng.randf_range(10.0, 16.0) * (1.4 if battle.started else 1.0), _body_rng.randf_range(14.0, 20.0), 0.0, _body_rng.randf_range(35.0, 55.0), Vector2(14.0, 3.0))
 
 
 func _sync_world(delta: float) -> void:
