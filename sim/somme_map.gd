@@ -86,7 +86,28 @@ static func front_x(z: float, sectors: Array = SECTORS) -> float:
 	return bx
 
 
+## Los huecos de la alambrada de un sector (z, m): la preparación artillera abrió tres, siempre los mismos
+## (salen del nombre del sector). El mapa los dibuja y los batallones los buscan.
+static func gaps(sec: Dictionary) -> Array:
+	var out: Array = []
+	var h := hash(String(sec["id"]))
+	for k in 3:
+		var f := float(posmod(h >> (k * 7), 100)) / 100.0 - 0.5
+		out.append(lerpf(float(sec["z0"]), float(sec["z1"]), (k + 0.5) / 3.0) + f * 110.0)
+	return out
+
+
+## Los sectores con sus huecos de alambrada.
+static func sectors_with_gaps() -> Array:
+	var out: Array = []
+	for s: Dictionary in SECTORS:
+		var d := s.duplicate()
+		d["gaps"] = gaps(s)
+		out.append(d)
+	return out
+
+
 ## El escenario completo para `MapLayout.build`.
 static func layout() -> Dictionary:
-	return {"sectors": SECTORS, "villages": VILLAGES, "roads": ROADS, "hq_road_hedges_x": 1000.0, "blast_x": -1.0,
+	return {"sectors": sectors_with_gaps(), "villages": VILLAGES, "roads": ROADS, "hq_road_hedges_x": 1000.0, "blast_x": -1.0,
 		"copses": 34, "hedge_fields": 26}

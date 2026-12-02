@@ -37,6 +37,10 @@ var _select_ring := MeshInstance3D.new()
 var _wire_timer: float = 0.0
 
 var _root := Control.new()
+var route_editor := RouteEditor.new()
+var _route_mesh := MeshInstance3D.new()
+var _route_bucket: int = -1
+var _front_lines := MeshInstance3D.new()
 var _clock_label := Label.new()
 var _card_label := Label.new()
 var _unit_chip: Button
@@ -81,6 +85,8 @@ var _shown_alive: Dictionary = {}  # id -> soldados dibujados (fraccionario: cae
 var _ragged: Dictionary = {}  # id -> 0..1, cuánto se desordenó la ola al avanzar
 var _crouch_cur: Dictionary = {}  # id -> agachado suavizado
 var _move_dir: Dictionary = {}  # id -> última dirección de avance
+## Alcance de dibujo de los objetos del campo según la calidad (Baja, Media, Alta).
+const PROP_RANGE_SCALE := [0.55, 0.8, 1.0]
 const WAVE_COLUMNS := 50  # hombres por ola (cada soldado dibujado son 4)
 const WAVE_SPACING := 3.2  # metros entre soldados de una ola
 const WAVE_GAP := 25.0  # metros entre olas
@@ -101,8 +107,10 @@ func _ready() -> void:
 	add_child(world)
 	world.build(1916)
 	_build_world_objects()
+	_build_front_lines()
 	var layout := MapLayout.build(1916, comms, world.rect, SommeMap.layout())
 	props.build(layout, world.height, world.height_tex, world.rect)
+	props.set_range_scale(PROP_RANGE_SCALE[clampi(world.tier, 0, 2)])
 	add_child(props)
 	bodies.setup(world.height, world.height_tex, world.rect)
 	bodies.visible_filter = func(p: Vector2) -> bool: return comms.point_visible(p)
@@ -514,6 +522,7 @@ func _build_fx(layout: Dictionary) -> void:
 	add_child(music)
 	music.set_moment("plan")
 	world.quality_changed.connect(_apply_fx_quality)
+	world.quality_changed.connect(func(t: int) -> void: props.set_range_scale(PROP_RANGE_SCALE[clampi(t, 0, 2)]))
 	_apply_fx_quality(world.tier)
 
 
@@ -891,8 +900,105 @@ func _update_ragged(id: StringName, form: Node3D, p: Vector2, walking: bool, del
 	CrowdView.set_ragged(form, cur, _move_dir.get(id, Vector2.RIGHT))
 
 
+## Abre el editor de rutas sobre el mapa (solo antes de la hora cero).
+func open_route_editor() -> void:
+	if battle.started:
+		return
+	var ids: Array = []
+	for id in comms.units:
+		if comms.is_friendly(id) and int(comms.units[id]["strength"]) > 0:
+			ids.append(id)
+	drawer.close()
+	set_speed(0)
+	go_overview(0.6)
+	route_editor.open(ids)
+	_redraw_routes()
+
+
+## Rutas trazadas en el plan, sobre el terreno (la del batallón elegido en el editor, más gruesa).
+func _redraw_routes() -> void:
+	var im := ImmediateMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.no_depth_test = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for id in battle.plan["routes"]:
+		var pts: Array = battle.plan["routes"][id]
+		if pts.is_empty():
+			continue
+		var col := Color.from_hsv(fposmod(float(String(id).hash() % 1000) / 1000.0, 1.0), 0.65, 1.0)
+		var chosen: bool = route_editor.visible and id == route_editor.unit
+		var path: Array[Vector2] = [comms.units[id]["home"]]
+		for p in pts:
+			path.append(p)
+		var w := clampf(world.camera.distance * 0.004, 3.0, 20.0) * (1.6 if chosen else 1.0)
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, mat)
+		for i in path.size() - 1:
+			var a0: Vector2 = path[i]
+			var a1: Vector2 = path[i + 1]
+			var n := (a1 - a0).normalized().orthogonal() * w * 0.5
+			var q := [a0 - n, a0 + n, a1 + n, a1 - n]
+			for k in [0, 1, 2, 0, 2, 3]:
+				im.surface_set_color(col)
+				im.surface_add_vertex(_ground(q[k], 3.0))
+		# Marca del punto final: un rombo
+		var e: Vector2 = pts.back()
+		var r := w * 1.2
+		var dia := [e + Vector2(r, 0), e + Vector2(0, r), e + Vector2(-r, 0), e + Vector2(0, -r)]
+		for k in [0, 1, 2, 0, 2, 3]:
+			im.surface_set_color(col)
+			im.surface_add_vertex(_ground(dia[k], 3.0))
+		im.surface_end()
+	_route_mesh.mesh = im
+	_route_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _route_mesh.get_parent() == null:
+		add_child(_route_mesh)
+	if drawer != null:
+		_refresh_plan()
+
+
+## Las líneas de fuego y los huecos de la alambrada, para leer el mapa desde lejos (y para planear).
+func _build_front_lines() -> void:
+	var im := ImmediateMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.no_depth_test = true
+	var sids: Array = battle.sectors.keys()
+	for side in ["brit_x", "german_x"]:
+		var col := Color(0.55, 0.78, 1.0) if side == "brit_x" else Color(0.85, 0.45, 0.4)
+		im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, mat)
+		for sid in sids:
+			var sc: Dictionary = battle.sectors[sid]
+			for z in [float(sc["z0"]), float(sc["z1"])]:
+				im.surface_set_color(col)
+				im.surface_add_vertex(_ground(Vector2(float(sc[side]), z), 6.0))
+		im.surface_end()
+	for sid in sids:
+		var sc: Dictionary = battle.sectors[sid]
+		var gx: float = sc["german_x"]
+		for g in sc.get("gaps", []):
+			im.surface_begin(Mesh.PRIMITIVE_LINES, mat)
+			im.surface_set_color(Color(1.0, 0.95, 0.5))
+			im.surface_add_vertex(_ground(Vector2(gx - 108.0, float(g)), 6.0))
+			im.surface_set_color(Color(1.0, 0.95, 0.5))
+			im.surface_add_vertex(_ground(Vector2(gx - 52.0, float(g)), 6.0))
+			im.surface_end()
+	_front_lines.mesh = im
+	_front_lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_front_lines.visible = false
+	add_child(_front_lines)
+
+
 func _update_map_labels() -> void:
 	var show := world.camera.level == 0 or world.camera.distance > 1400.0
+	_front_lines.visible = world.camera.distance > 900.0
+	var bucket := int(log(maxf(world.camera.distance, 1.0)) / log(1.3))
+	if bucket != _route_bucket:
+		_route_bucket = bucket
+		_redraw_routes()  # el grosor de las rutas sigue al zoom
+	_route_mesh.visible = world.camera.distance > 250.0
 	for fid in _front_labels:
 		var l: Label3D = _front_labels[fid]
 		l.visible = show
@@ -983,6 +1089,14 @@ func _build_ui() -> void:
 	var bar_panel := _panel(_bar_scroll)
 	bar_panel.position = Vector2(492, 10)
 	_root.add_child(bar_panel)
+
+	# Editor de rutas (se abre desde el plan)
+	route_editor.demo = self
+	route_editor.changed.connect(_redraw_routes)
+	route_editor.closed.connect(func() -> void:
+		_redraw_routes()
+		drawer.open("plan"))
+	_root.add_child(route_editor)
 
 	# Cajones laterales
 	_build_drawer_contents()
@@ -1237,6 +1351,16 @@ func _build_plan_tab() -> void:
 	title.add_theme_font_size_override("font_size", 22)
 	_tr.append([title, "plan_title"])
 	_plan_box.add_child(title)
+	var rb := _tr_btn("route_edit", open_route_editor, false, null, 300.0, 52.0)
+	rb.set_meta("route_btn", true)
+	_plan_widgets.append(rb)
+	_plan_box.add_child(rb)
+	var rinfo := Label.new()
+	rinfo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rinfo.custom_minimum_size = Vector2(430, 0)
+	rinfo.add_theme_font_size_override("font_size", 15)
+	_tr.append([rinfo, "plan_routes"])
+	_plan_box.add_child(rinfo)
 	for sid in battle.sectors:
 		var sector: StringName = sid
 		var l := Label.new()
@@ -1256,7 +1380,8 @@ func _build_plan_tab() -> void:
 	var al := Label.new()
 	_tr.append([al, "plan_assault"])
 	_plan_box.add_child(al)
-	var arow := HBoxContainer.new()
+	var arow := HFlowContainer.new()
+	arow.custom_minimum_size = Vector2(440, 0)
 	for id in comms.units:
 		if not comms.is_friendly(id):
 			continue

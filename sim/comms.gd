@@ -43,6 +43,9 @@ var command_handlers: Dictionary = {}
 ## Órdenes especiales que define la batalla (a saltos, consolidar, bombarderos...): tipo -> Callable(id) -> bool.
 ## Viajan como cualquier orden (línea o corredor) y se aplican al llegar.
 var order_handlers: Dictionary = {}
+## Puntos de paso (la batalla los define para que una unidad rodee un hueco de alambrada...): recibe
+## (id, posición, destino) y devuelve a dónde apuntar ahora. Por defecto, al destino.
+var target_adjust: Callable = func(_id: StringName, _pos: Vector2, target: Vector2) -> Vector2: return target
 ## Quién va a pie por el campo con un mensaje o a revisar una línea (solo para dibujarlo; la sim ya decidió
 ## si llega). {kind: runner|patrol, unit, from, to, depart, arrive, lost, stop_at (-1 o hasta cuándo se queda)}
 var transit: Array = []
@@ -330,6 +333,7 @@ func _on_order_arrive(_s: Simulation, d: Dictionary) -> void:
 func _apply_order(id: StringName, kind: StringName, target: Vector2) -> bool:
 	if units[id]["strength"] <= 0:
 		return false
+	units[id]["route"] = []  # una orden nueva anula el recorrido trazado
 	if order_handlers.has(kind):
 		return (order_handlers[kind] as Callable).call(id)
 	if kind == &"hold":
@@ -402,8 +406,12 @@ func _on_move_step(_s: Simulation, d: Dictionary) -> void:
 func _step(id: StringName) -> void:
 	var u: Dictionary = units[id]
 	var p := position_of(id, sim.now)
-	var target: Vector2 = u["target"]
+	var real_target: Vector2 = u["target"]
+	var target: Vector2 = target_adjust.call(id, p, real_target)
 	var remaining := p.distance_to(target)
+	if target != real_target and remaining < 0.5:
+		target = real_target
+		remaining = p.distance_to(target)
 	u["from"] = p
 	u["depart"] = sim.now
 	if remaining < 0.5:
@@ -432,6 +440,12 @@ func _on_unit_arrived(_s: Simulation, d: Dictionary) -> void:
 	var u: Dictionary = units[d["unit"]]
 	if u["serial"] != d["serial"]:
 		return  # recibió otra orden mientras tanto
+	var route: Array = u.get("route", [])
+	if not route.is_empty() and u["status"] == &"advancing":
+		var nxt: Vector2 = route.pop_front()  # el siguiente punto del recorrido trazado
+		u["route"] = route
+		move_unit(d["unit"], nxt, &"advancing")
+		return
 	u["status"] = &"holding"
 	_send_report(d["unit"], &"arrived", {}, false)
 

@@ -80,6 +80,11 @@ static func _sector(out: Dictionary, sec: Dictionary, rng: RandomNumberGenerator
 		var sections: Array = []
 		_along(sections, pts, WIRE_STEP)
 		for e: Dictionary in sections:
+			var gap_z := INF
+			for g in sec.get("gaps", []):
+				gap_z = minf(gap_z, absf(float(g) - (e["pos"] as Vector2).y))
+			if gap_z < 12.0:
+				continue  # un hueco abierto por la artillería
 			if rng.randf() < 0.82:  # el resto estaba destruido
 				e["yaw"] = e["yaw"] + rng.randf_range(-0.1, 0.1)
 				out["barbed_wire"].append(e)

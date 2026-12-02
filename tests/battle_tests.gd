@@ -30,6 +30,7 @@ func run() -> int:
 	test_mine_and_stalemate()
 	test_after_action()
 	test_plan_and_orders_d()
+	test_routes_and_gaps()
 	completed = true
 	return failed
 
@@ -525,3 +526,69 @@ func test_plan_and_orders_d() -> void:
 	var y := _b()
 	y.comms.replay(x.comms.commands, Battle.ZERO_HOUR + 3000)
 	check(x.state_digest() == y.state_digest(), "las órdenes nuevas se reproducen igual en el replay")
+
+
+## El frente real: recorridos trazados en el plan y la iniciativa de buscar huecos en la alambrada.
+func test_routes_and_gaps() -> void:
+	var b := DemoScenario.build_somme(1916)
+	var s5: Dictionary = b.sectors[&"s5"]
+	check(b.sectors.size() == 5 and (s5["gaps"] as Array).size() == 3, "el frente real tiene cinco sectores y tres huecos de alambrada en cada uno")
+	var gx: float = s5["german_x"]
+	var unit := &"bn5"
+	var pts: Array[Vector2] = [Vector2(gx - 300.0, 200.0), Vector2(gx - 150.0, 260.0), Vector2(gx - 120.0, 300.0)]
+	b.comms.command(&"plan_route", {"unit": unit, "points": pts})
+	check(b.plan["routes"].has(unit) and b.plan["routes"][unit].size() == 3, "el plan guarda el recorrido trazado")
+	var long_pts: Array[Vector2] = []
+	for k in 12:
+		long_pts.append(Vector2(1000.0 + k, 100.0))
+	b.comms.command(&"plan_route", {"unit": &"bn4", "points": long_pts})
+	check(b.plan["routes"][&"bn4"].size() == Battle.ROUTE_MAX, "un recorrido tiene como mucho %d puntos" % Battle.ROUTE_MAX)
+	b.comms.command(&"plan_route", {"unit": &"g5", "points": pts})
+	check(not b.plan["routes"].has(&"g5"), "el enemigo no recibe recorridos")
+	b.sim.run_until(Battle.ZERO_HOUR + 1)
+	var u: Dictionary = b.comms.units[unit]
+	check(u["status"] == &"advancing" and (u["target"] as Vector2).is_equal_approx(pts[0]) and (u["route"] as Array).size() == 2,
+		"a la hora cero el batallón va al primer punto del recorrido")
+	b.comms._on_unit_arrived(null, {"unit": unit, "serial": u["serial"]})
+	check((u["target"] as Vector2).is_equal_approx(pts[1]) and u["status"] == &"advancing", "al llegar a un punto sigue al siguiente")
+	b.comms._on_unit_arrived(null, {"unit": unit, "serial": u["serial"]})
+	b.comms._on_unit_arrived(null, {"unit": unit, "serial": u["serial"]})
+	check(u["status"] == &"holding" and (u["route"] as Array).is_empty(), "en el último punto se posiciona y espera")
+	# Plan cerrado: ya no se traza
+	b.comms.command(&"plan_route", {"unit": &"bn3", "points": pts})
+	check(not b.plan["routes"].has(&"bn3"), "después de la hora cero no se traza más")
+
+	# Huecos: la iniciativa de buscar el hueco más cercano
+	var b2 := DemoScenario.build_somme(1916)
+	var s: Dictionary = b2.sectors[&"s5"]
+	var gap: float = (s["gaps"] as Array)[1]
+	var from := Vector2(gx - 220.0, gap + 70.0)
+	_place(b2, &"bn5", from, &"advancing")
+	var aim: Vector2 = b2._adjust_target(&"bn5", from, b2.comms.units[&"bn5"]["objective"])
+	check(absf(aim.y - float((s["gaps"] as Array)[0])) < 0.01 or absf(aim.y - gap) < 0.01 or absf(aim.y - float((s["gaps"] as Array)[2])) < 0.01,
+		"al acercarse a la alambrada se desvía hacia uno de los huecos")
+	var near: Vector2 = Vector2(gx - 80.0, gap)
+	var far: Vector2 = Vector2(gx - 80.0, gap + 60.0)
+	check(b2.speed_factor(&"bn5", near) > b2.speed_factor(&"bn5", far), "por un hueco se pasa más deprisa que por la alambrada entera")
+	b2.comms.halt(&"bn5", &"holding")
+	_place(b2, &"bn5", from, &"holding")
+	check(b2._adjust_target(&"bn5", from, b2.comms.units[&"bn5"]["objective"]) == b2.comms.units[&"bn5"]["objective"], "quien no avanza no se desvía")
+	var layout := MapLayout.build(1916, b2.comms, DemoScenario.WORLD_RECT, SommeMap.layout())
+	var clear := true
+	for e: Dictionary in layout["barbed_wire"]:
+		var wp: Vector2 = e["pos"]
+		if wp.x > gx - 110.0 and wp.x < gx - 40.0 and absf(wp.y - gap) < 11.0:
+			clear = false
+	check(clear, "en el mapa no hay alambre en el hueco")
+
+	# Determinismo: mismo plan, misma batalla
+	var da := _run_with_routes(pts)
+	var db := _run_with_routes(pts)
+	check(da == db, "con recorridos trazados la batalla se repite igual")
+
+
+func _run_with_routes(pts: Array[Vector2]) -> int:
+	var b := DemoScenario.build_somme(1916)
+	b.comms.command(&"plan_route", {"unit": &"bn5", "points": pts})
+	b.sim.run_until(Battle.ZERO_HOUR + 2400)
+	return b.state_digest()

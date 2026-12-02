@@ -1,0 +1,70 @@
+# Iteración 5 — El frente real, rutas a dedo y soldados con vida
+
+Respuesta a la segunda prueba: «los soldados se hunden», «el frente es muy pequeño», «la disposición no tiene
+sentido: apégate a lo real», «quiero trazar a dedo cómo avanza cada batallón», «agonizando», «el movimiento se ve charcha».
+
+## Los soldados se hundían
+
+Dos causas: los cráteres y caminos se levantaban según la distancia más de lo que se levantaban los soldados y les tapaban
+las piernas, y la malla del terreno lejano es más gruesa que la textura de alturas. Ahora soldados, objetos, cráteres y
+calcos suben lo mismo (`min(d·0,0016; 1,2)` m) y los cráteres siguen el relieve vértice a vértice.
+
+## El frente real (`sim/somme_map.gd`)
+
+VIII Cuerpo, 1 de julio de 1916, de Serre a Hawthorn Ridge: **3,3 km de frente** y un mapa de 3 × 4 km (antes 0,5 km).
+
+| Sector | División | Batallón que ataca | Apoyo | Alemanes | Alambrada | Nota |
+|---|---|---|---|---|---|---|
+| 1 Serre | 31.ª | 11th E.Lancs | 12th York&Lanc | I.R. 169 | 80 % | tierra de nadie de 490 m |
+| 2 Pendant Copse | 31.ª | 12th E.Yorks | 10th E.Yorks | R.I.R. 99 | 70 % | reserva: 1st R.Warwicks |
+| 3 Redan Ridge | 4.ª | 1st Somerset | 1st Hampshire | R.I.R. 55 | 65 % | 5 ametralladoras |
+| 4 Y Ravine | 29.ª | 1st KOSB | 1st Border | R.I.R. 121 | 60 % | reserva: 1st Newfoundland |
+| 5 Hawthorn Ridge | 29.ª | 2nd R.Fusiliers | 16th Middlesex | R.I.R. 119 | 50 % | **la mina**, 170 m de tierra de nadie |
+
+Doce batallones británicos y cinco regimientos alemanes. El frente baja escalonado hacia el suroeste, con segundas
+líneas (apoyo británico, segunda línea alemana) y trincheras de comunicación; Auchonvillers, Colincamps y Mailly-Maillet
+detrás de las líneas británicas; Beaumont-Hamel, Serre y Beaucourt, arrasados, detrás de las alemanas; caminos de tiza
+que los unen. **Los nombres de los regimientos alemanes y qué batallón cae en qué sector están simplificados**; las
+divisiones, el relieve general y la mina sí son reales.
+
+El puesto de mando está en (640, −900): las órdenes a Serre tardan casi veinte minutos si van a pie.
+El mapa pequeño de antes se conserva para las pruebas (`DemoScenario.build_battle`).
+
+## Órdenes en el mapa
+
+En el plan, **«Trazar rutas»** abre el mapa entero con las líneas de fuego (azul: británica; rojo: alemana) y los huecos
+de la alambrada (marcas amarillas). Se elige un batallón y se **traza con el dedo** el camino: se simplifica a ≤ 8 puntos
+y el último es dónde se posiciona. Un toque suelto = ir derecho a ese punto. «Mover mapa» devuelve el dedo a la cámara.
+A la hora cero cada batallón sigue su ruta (`plan_route` entra en el replay). Sin ruta, va derecho al objetivo.
+
+## IA de los hombres sobre el terreno
+
+Cada sector tiene tres huecos abiertos en la alambrada (los dibuja el mapa y los encuentra la vista). Un batallón al
+ataque que se acerca a la alambrada **se desvía solo hacia el hueco más cercano**, y por el hueco pasa mucho más deprisa
+(la alambrada frena un 30 % de lo normal). Eso cuesta tiempo en tierra de nadie: el jugador decide con sus rutas si los
+manda a un hueco concreto. Es el primer paso; la IA de sección (buscar cráteres, tirarse al suelo bajo el fuego por
+iniciativa) queda pendiente.
+
+## Furor y movimiento
+
+- **Agonizantes** (`view/dying_view.gd`, `dying.gdshader`): el que cae a la vista se desploma, y según el caso se
+  retuerce, se arrastra hacia su trinchera (hasta 4 m) o queda quieto; a los 4–40 s se convierte en cuerpo fijo.
+  Todo en la GPU; hasta 90 a la vez por bando.
+- **Marcha**: piernas que se levantan, brazos contrarios, torso inclinado (más al cargar) y balanceo; cada soldado a su
+  ritmo y zancada. Parados, respiran y miran a los lados. Clavados, **se tiran cuerpo a tierra** (el 75 %; el resto,
+  de rodillas) en lugar de encogerse.
+- Se corrigió un `smoothstep` con los bordes al revés (indefinido en GLSL: en la Pi podía dar otra cosa).
+
+## Rendimiento
+
+El frente es mucho más grande. En el nivel «Batalla» (Linux x86, Mesa): 186 llamadas de dibujo y 95 k triángulos en
+calidad Alta; **146 y 63 k en calidad Baja**, que ahora acorta el alcance de los objetos (55 % en Baja, 80 % en Media).
+**Sin medir en la Pi.** Si va justo, el primer ajuste es `PROP_RANGE_SCALE` en `ui/demo.gd`.
+
+## Pendiente
+
+- Medir en la Pi (el coste de 12 batallones y el nuevo mapa).
+- IA de sección: buscar cráteres, tirarse al suelo por iniciativa, relevos entre olas.
+- Gritos de los heridos (todavía no suenan).
+- Equilibrio del frente completo: con el plan por defecto casi todos los batallones se clavan o huyen antes de las 07:40.
+- Rutas durante la batalla (hoy solo en el plan; las órdenes en marcha siguen siendo mensajes).

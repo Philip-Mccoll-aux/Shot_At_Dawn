@@ -16,10 +16,10 @@ const CELL_MARGIN := 180.0  # la distancia se mide al centro de la celda: se sum
 
 ## Distancia máxima a la que se dibuja cada tipo (lo pequeño desaparece antes).
 const RANGES := {
-	"trench": 700.0, "barbed_wire": 520.0, "sandbags": 450.0, "dead_tree": 900.0,
-	"telegraph_pole": 1100.0, "field_gun": 1400.0, "howitzer": 1400.0, "machine_gun": 380.0,
-	"lorry": 1200.0, "crates": 420.0, "tank_mk1": 1400.0, "crater": 650.0,
-	"tree": 1300.0, "stump": 500.0, "hedge": 800.0, "ruin": 1200.0, "spoil": 1000.0, "road": 900.0,
+	"trench": 520.0, "barbed_wire": 440.0, "sandbags": 400.0, "dead_tree": 800.0,
+	"telegraph_pole": 1000.0, "field_gun": 1400.0, "howitzer": 1400.0, "machine_gun": 380.0,
+	"lorry": 1200.0, "crates": 420.0, "tank_mk1": 1400.0, "crater": 520.0,
+	"tree": 1000.0, "stump": 450.0, "hedge": 600.0, "ruin": 1000.0, "spoil": 600.0, "road": 600.0,
 }
 
 var instance_count: int = 0
@@ -56,6 +56,20 @@ const LANDSCAPE_CELL := 560.0
 
 static func _cell_of(p: Vector2, size: float = CELL) -> Vector2i:
 	return Vector2i(int(floor(p.x / size)), int(floor(p.y / size)))
+
+
+## Qué parte del alcance de dibujo se usa (1 = todo). Los niveles de calidad bajos acortan el alcance de los
+## objetos del paisaje y de las trincheras: en el frente real hay muchos más y la Pi no los aguanta lejos.
+func set_range_scale(f: float) -> void:
+	for c in get_children():
+		var mmi := c as MultiMeshInstance3D
+		if mmi != null and mmi.has_meta("base_end"):
+			mmi.visibility_range_end = float(mmi.get_meta("base_end")) * f
+
+
+func _remember_range(mmi: MultiMeshInstance3D) -> void:
+	if mmi.visibility_range_end > 0.0:
+		mmi.set_meta("base_end", mmi.visibility_range_end)
 
 
 func _build_props(key: String, entries: Array, height: TerrainHeight) -> void:
@@ -97,8 +111,10 @@ func _build_props(key: String, entries: Array, height: TerrainHeight) -> void:
 				else:
 					mmi.visibility_range_begin = maxf(LOD_SWITCH - CELL_MARGIN * 0.5, 1.0)
 					mmi.visibility_range_end = far
+					_remember_range(mmi)
 			else:
 				mmi.visibility_range_end = far
+				_remember_range(mmi)
 			add_child(mmi)
 			cell_count += 1
 			triangle_estimate += idxs.size() * AssetRegistry.triangles(mm.mesh)
@@ -150,6 +166,7 @@ func _build_craters(entries: Array, height_tex: Texture2D, rect: Rect2) -> void:
 		mmi.extra_cull_margin = 80.0
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.visibility_range_end = RANGES["crater"] + CELL_MARGIN
+		_remember_range(mmi)
 		add_child(mmi)
 		cell_count += 1
 		triangle_estimate += idxs.size() * tris
@@ -188,6 +205,7 @@ func _build_roads(entries: Array, height_tex: Texture2D, rect: Rect2) -> void:
 		mmi.extra_cull_margin = 80.0
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.visibility_range_end = RANGES["road"] + 400.0
+		_remember_range(mmi)
 		add_child(mmi)
 		cell_count += 1
 		triangle_estimate += idxs.size() * tris

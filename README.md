@@ -35,7 +35,8 @@ godot --path .                  # la batalla del 1 de julio de 1916
 ```
 
 La batalla jugable está en [docs/ITERACION_3.md](docs/ITERACION_3.md); lo último (olas, paisaje, mina, humo,
-palomas, bengalas, refuerzos...) en [docs/ITERACION_4.md](docs/ITERACION_4.md).
+palomas, bengalas, refuerzos...) en [docs/ITERACION_4.md](docs/ITERACION_4.md); el frente real del VIII Cuerpo, las rutas trazadas a dedo y los
+soldados que agonizan en [docs/ITERACION_5.md](docs/ITERACION_5.md).
 
 Detalles de la interfaz en [docs/ITERACION_2.md](docs/ITERACION_2.md). Controles: un dedo (o ratón) arrastra, dos dedos pellizcan/giran, rueda del ratón = zoom,
 WASD/QE como atajos de desarrollo. Detalles y medición de rendimiento en [docs/ITERACION_1.md](docs/ITERACION_1.md).

@@ -20,6 +20,7 @@ func run(tree: SceneTree) -> int:
 	test_menu_data()
 	test_menu_perform()
 	test_fronts()
+	test_route_editor()
 	test_report_grouping()
 	test_joystick()
 	test_camera(tree)
@@ -415,3 +416,26 @@ func test_budgets() -> void:
 	check(not m2.visible and m1.visibility_range_end == 0.0, "sin impostor, el modelo simple llega hasta el horizonte")
 	form.free()
 	crowd.free()
+
+
+func test_route_editor() -> void:
+	# Un trazo en L de 60 puntos se reduce a pocos, con el principio, la esquina y el final
+	var raw: Array[Vector2] = []
+	for k in 30:
+		raw.append(Vector2(k * 10.0, 0.0))
+	for k in 30:
+		raw.append(Vector2(290.0, (k + 1) * 10.0))
+	var out := RouteEditor.simplify(raw, 8)
+	check(out.size() <= 8 and out.size() >= 3, "un trazo de 59 puntos se reduce a como mucho 8 (%d)" % out.size())
+	check(out[0] == raw[0] and out.back() == raw.back(), "se conservan el primer y el último punto (donde se posiciona)")
+	var corner := false
+	for p in out:
+		if p.distance_to(Vector2(290.0, 0.0)) < 12.0:
+			corner = true
+	check(corner, "se conserva la esquina del recorrido")
+	var few: Array[Vector2] = [Vector2(0, 0), Vector2(5, 5)]
+	check(RouteEditor.simplify(few, 8).size() == 2, "un trazo corto queda igual")
+	var line: Array[Vector2] = []
+	for k in 40:
+		line.append(Vector2(k * 7.0, 0.3 * (k % 2)))
+	check(RouteEditor.simplify(line, 4).size() <= 4, "una línea recta con ruido cabe en 4 puntos")

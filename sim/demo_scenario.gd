@@ -75,7 +75,8 @@ static func build_somme(seed_value: int = 1916) -> Battle:
 	var c := Comms.new(sim)
 	c.hq_pos = SommeMap.HQ
 	var by_sector := {}
-	for s: Dictionary in SommeMap.SECTORS:
+	var sectors := SommeMap.sectors_with_gaps()
+	for s: Dictionary in sectors:
 		by_sector[StringName(s["id"])] = s
 	for u: Dictionary in SommeMap.BRITISH:
 		var s: Dictionary = by_sector[StringName(u["sector"])]
@@ -108,13 +109,13 @@ static func build_somme(seed_value: int = 1916) -> Battle:
 		c.units[gid]["sector"] = StringName(g["sector"])
 		c.units[gid]["front"] = StringName(g["sector"])
 	c.observers.clear()
-	for s: Dictionary in SommeMap.SECTORS:
+	for s: Dictionary in sectors:
 		c.observers.append({"pos": Vector2(float(s["brit_x"]) + 25.0, (float(s["z0"]) + float(s["z1"])) * 0.5 - 20.0), "radius": 650.0})
 	c.start()
 	sim.schedule(900, &"line_cut", {"unit": &"bn4"})  # 06:15: la artillería alemana corta una línea
 	sim.schedule(2100, &"line_cut", {"unit": &"bn2"})
 	var b := Battle.new(c)
-	for s: Dictionary in SommeMap.SECTORS:
+	for s: Dictionary in sectors:
 		var gid := &""
 		for g: Dictionary in SommeMap.GERMAN:
 			if g["sector"] == s["id"]:

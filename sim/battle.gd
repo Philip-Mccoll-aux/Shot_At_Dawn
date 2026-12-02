@@ -79,11 +79,15 @@ const PIGEON_LOSS := 10  # %
 const FLARES := 3  # bengalas por batallón
 const FLARE_SEEN := 1500.0  # a menos de esto de un observador la bengala se ve
 const FLARE_DELAY := 20
+const GAP_HALF := 14.0  # m a cada lado del centro de un hueco en la alambrada
+const GAP_WIRE := 0.3  # por un hueco, la alambrada frena un 30 % de lo normal
+const GAP_SEEK_FROM := 330.0  # a esta distancia de la trinchera alemana empiezan a buscar un hueco
+const ROUTE_MAX := 8
 
 var comms: Comms
 var sim: Simulation
 var sectors: Dictionary = {}
-var plan: Dictionary = {"lift": {}, "assault": {}, "lie_out": {}, "mine": MINE_CHOICES[0], "smoke": {}, "rushes": {}, "wire_fire": {}}
+var plan: Dictionary = {"lift": {}, "assault": {}, "lie_out": {}, "mine": MINE_CHOICES[0], "smoke": {}, "rushes": {}, "wire_fire": {}, "routes": {}}
 var reserve_left: int = RESERVE_COMPANIES
 var mine_sector_id: StringName = &""  # sector con mina (vacío = el primero)
 var mine_done := false
@@ -106,6 +110,7 @@ func _init(comms_: Comms) -> void:
 	sim.on(&"counterattack", _on_counterattack)
 	sim.on(&"lie_out", _on_lie_out)
 	comms.speed_factor = speed_factor
+	comms.target_adjust = _adjust_target
 	comms.command_handlers[&"plan_lift"] = _cmd_plan_lift
 	comms.command_handlers[&"plan_assault"] = _cmd_plan_assault
 	comms.command_handlers[&"plan_lie_out"] = _cmd_plan_lie_out
@@ -116,6 +121,7 @@ func _init(comms_: Comms) -> void:
 	comms.command_handlers[&"plan_smoke"] = _cmd_plan_smoke
 	comms.command_handlers[&"plan_rushes"] = _cmd_plan_rushes
 	comms.command_handlers[&"plan_wire_fire"] = _cmd_plan_wire_fire
+	comms.command_handlers[&"plan_route"] = _cmd_plan_route
 	comms.command_handlers[&"reinforce"] = _cmd_reinforce
 	comms.command_handlers[&"pigeon"] = _cmd_pigeon
 	comms.command_handlers[&"flare"] = _cmd_flare
@@ -134,7 +140,7 @@ func add_sector(geom: Dictionary, german: StringName, wire: float, shells: int =
 		"id": id, "german": german,
 		"brit_x": float(geom["brit_x"]), "german_x": float(geom["german_x"]),
 		"z0": float(geom["z0"]), "z1": float(geom["z1"]),
-		"wire": wire, "lift_at": ZERO_HOUR, "mission_from": -1, "mission_to": -1,
+		"wire": wire, "gaps": geom.get("gaps", []), "lift_at": ZERO_HOUR, "mission_from": -1, "mission_to": -1,
 		"shells": shells, "captured": false, "captured_at": -1, "german_pos": comms.units[german]["home"],
 		"recover": sim.rng.range_int(RECOVER_MIN, RECOVER_MAX),
 	}
@@ -221,7 +227,10 @@ func speed_factor(id: StringName, p: Vector2) -> float:
 		return 0.0
 	var s := sector_of(id)
 	if not s.is_empty() and comms.is_friendly(id) and in_wire(s, p):
-		return maxf(0.15, 1.0 - 0.8 * float(s["wire"]))
+		var w := float(s["wire"])
+		if _near_gap(s, p.y) < GAP_HALF:
+			w *= GAP_WIRE  # por un hueco, la alambrada apenas frena
+		return maxf(0.15, 1.0 - 0.8 * w)
 	if u.get("rushes", false) and u["status"] == &"advancing":
 		return RUSH_SPEED
 	return 1.0
@@ -261,6 +270,36 @@ func dug_in(id: StringName) -> bool:
 	var u: Dictionary = comms.units[id]
 	return int(u.get("consolidating_at", -1)) >= 0 and u["status"] == &"holding" \
 		and sim.now - int(u["consolidating_at"]) >= CONSOLIDATE_TIME
+
+
+## Distancia (m) en z desde `z` al centro del hueco de alambrada más cercano (INF si no hay).
+func _near_gap(s: Dictionary, z: float) -> float:
+	var best := INF
+	for g in s.get("gaps", []):
+		best = minf(best, absf(float(g) - z))
+	return best
+
+
+## La iniciativa de los hombres sobre el terreno: una unidad al ataque que se acerca a la alambrada
+## se desvía hacia el hueco más cercano (si el sector los tiene) antes de entrar en ella.
+func _adjust_target(id: StringName, p: Vector2, target: Vector2) -> Vector2:
+	var u: Dictionary = comms.units[id]
+	if u["status"] != &"advancing" or u.get("routed", false) or not comms.is_friendly(id):
+		return target
+	var s := sector_of(id)
+	if s.is_empty() or (s.get("gaps", []) as Array).is_empty():
+		return target
+	var gx: float = s["german_x"]
+	if p.x > gx - GAP_SEEK_FROM and p.x < gx - 109.0 and target.x > gx - 105.0 and _near_gap(s, p.y) > 10.0:
+		var best_z := 0.0
+		var best_d := INF
+		for g in s["gaps"]:
+			var d := absf(float(g) - p.y)
+			if d < best_d:
+				best_d = d
+				best_z = float(g)
+		return Vector2(gx - 112.0, best_z)
+	return target
 
 
 func british_strength() -> int:
@@ -327,6 +366,22 @@ func _cmd_plan_mine(a: Dictionary) -> void:
 
 
 ## Cortina de humo sobre tierra de nadie en un sector (como en Gommecourt).
+## Recorrido trazado a dedo para un batallón (hasta ROUTE_MAX puntos; el último es dónde se posiciona).
+## Vacío = sin recorrido (va en línea recta al objetivo).
+func _cmd_plan_route(a: Dictionary) -> void:
+	var id: StringName = StringName(a["unit"])
+	if started or not comms.units.has(id) or not comms.is_friendly(id):
+		return
+	var pts: Array[Vector2] = []
+	for p in a.get("points", []):
+		if pts.size() < ROUTE_MAX:
+			pts.append(p)
+	if pts.is_empty():
+		plan["routes"].erase(id)
+	else:
+		plan["routes"][id] = pts
+
+
 func _cmd_plan_smoke(a: Dictionary) -> void:
 	var sid: StringName = StringName(a["sector"])
 	if started or not sectors.has(sid):
@@ -541,7 +596,12 @@ func _on_zero_hour(_s: Simulation, _d: Dictionary) -> void:
 		comms.units[id]["rushes"] = bool(plan["rushes"][id])
 	for id in plan["assault"]:
 		if plan["assault"][id] and comms.units[id]["strength"] > 0:
-			comms.order_direct(id, &"advance")  # el silbato: acordado de antemano, sin mensajes
+			var route: Array = plan["routes"].get(id, [])
+			if route.is_empty():
+				comms.order_direct(id, &"advance")  # el silbato: acordado de antemano, sin mensajes
+			else:
+				comms.order_direct(id, &"advance", route[0])
+				comms.units[id]["route"] = route.slice(1)
 			events.append({"t": sim.now, "kind": &"zero_hour", "unit": id, "pos": comms.position_of(id, sim.now)})
 
 

@@ -210,6 +210,22 @@ func _run() -> void:
 	check(demo.world.crowd.visible and demo.props.visible and not demo.world.terrain.is_overview() and demo.world.terrain.lod0_range <= 180.0, "en escaramuza se dibujan soldados y el terreno detallado se acota (%.0f m)" % demo.world.terrain.lod0_range)
 	cam.set_level(1, 0.0)
 
+	# Editor de rutas: se abre desde el plan, el trazo entra en el plan y se dibuja
+	demo.open_route_editor()
+	await process_frame
+	check(demo.route_editor.visible and demo.route_editor.unit != &"", "«Trazar rutas» abre el editor con un batallón elegido")
+	var pts: Array[Vector2] = [Vector2(1200, 300), Vector2(1250, 320)]
+	demo.comms.command(&"plan_route", {"unit": &"bn5", "points": pts})
+	demo.route_editor.changed.emit()
+	await process_frame
+	check(demo.battle.plan["routes"].has(&"bn5") and demo._route_mesh.mesh != null and demo._route_mesh.mesh.get_surface_count() > 0, "la ruta trazada entra en el plan y se dibuja en el mapa")
+	demo.route_editor.close()
+	check(not demo.route_editor.visible and demo.drawer._active == "plan", "«Listo» cierra el editor y vuelve al plan")
+	demo.drawer.close()
+	demo.comms.command(&"plan_route", {"unit": &"bn5", "points": []})
+	cam.set_level(1, 0.0)
+	await process_frame
+
 	# Frentes y vista general (sin animación)
 	demo.go_front("s2", 0.0)
 	check(cam.focus.distance_to(Vector3(1745, cam.focus.y, -1625)) < 1.0 and absf(cam.distance - 600.0) < 1.0, "«Sector 2» lleva la cámara a su frente")
