@@ -55,6 +55,17 @@ iniciativa) queda pendiente.
   de rodillas) en lugar de encogerse.
 - Se corrigió un `smoothstep` con los bordes al revés (indefinido en GLSL: en la Pi podía dar otra cosa).
 
+## Después de la primera prueba
+
+- **Fuera el polvo** (era barro). **Barro** de trinchera a trinchera, con charcos grisáceos en las hondonadas y en los cráteres.
+- **Humo** de los pueblos arrasados, **trazadoras** de las ametralladoras hacia los que avanzan, **cuervos** sobre tierra
+  de nadie cuando ya hay muertos, y **gritos** de los heridos (voz sintetizada; sin oír en los altavoces reales).
+- **Camilleros** (Logística): sacan a los heridos del campo (55 % de las bajas), suben la moral hasta 25 puntos y tienen
+  alguna baja; solo con el batallón quieto o clavado, y cada 15 min.
+- Equilibrio del frente completo (3 partidas de prueba, semilla 1916): con el plan por defecto se rechaza el ataque en
+  los cinco sectores (24 % de bajas); con humo, fuego a la alambrada, saltos y los apoyos también al ataque se toma un
+  sector (41 % de bajas). Es duro, como fue.
+
 ## Rendimiento
 
 El frente es mucho más grande. En el nivel «Batalla» (Linux x86, Mesa): 186 llamadas de dibujo y 95 k triángulos en
@@ -65,6 +76,4 @@ calidad Alta; **146 y 63 k en calidad Baja**, que ahora acorta el alcance de los
 
 - Medir en la Pi (el coste de 12 batallones y el nuevo mapa).
 - IA de sección: buscar cráteres, tirarse al suelo por iniciativa, relevos entre olas.
-- Gritos de los heridos (todavía no suenan).
-- Equilibrio del frente completo: con el plan por defecto casi todos los batallones se clavan o huyen antes de las 07:40.
 - Rutas durante la batalla (hoy solo en el plan; las órdenes en marcha siguen siendo mensajes).
