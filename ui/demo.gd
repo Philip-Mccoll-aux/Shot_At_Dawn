@@ -928,8 +928,6 @@ func _update_ragged(id: StringName, form: Node3D, p: Vector2, walking: bool, del
 
 ## Abre el editor de rutas sobre el mapa (solo antes de la hora cero).
 func open_route_editor() -> void:
-	if battle.started:
-		return
 	var ids: Array = []
 	for id in comms.units:
 		if comms.is_friendly(id) and int(comms.units[id]["strength"]) > 0:
@@ -937,6 +935,7 @@ func open_route_editor() -> void:
 	drawer.close()
 	set_speed(0)
 	go_overview(0.6)
+	route_editor.unit = _selected if ids.has(_selected) else &""
 	route_editor.open(ids)
 	_redraw_routes()
 
@@ -1121,7 +1120,7 @@ func _build_ui() -> void:
 	route_editor.changed.connect(_redraw_routes)
 	route_editor.closed.connect(func() -> void:
 		_redraw_routes()
-		drawer.open("plan"))
+		drawer.open("unit" if battle.started else "plan"))
 	_root.add_child(route_editor)
 
 	# Cajones laterales
@@ -1294,6 +1293,9 @@ func _build_drawer_contents() -> void:
 		_channel_buttons[chn] = chb
 		crow.add_child(chb)
 	unit_box.add_child(crow)
+	var rbtn := _tr_btn("route_battle", func() -> void:
+		open_route_editor(), false, null, 300.0, 52.0)
+	unit_box.add_child(rbtn)
 	drawer.add_tab("unit", Strings.t("tab_unit"), unit_box)
 
 	# Frentes

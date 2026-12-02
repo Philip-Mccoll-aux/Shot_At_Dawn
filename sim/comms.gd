@@ -225,6 +225,7 @@ func _issue_order(unit_id: StringName, kind: StringName, channel: StringName, at
 		&"advance": target = u["objective"]
 		&"advance_to": target = at if at != null else u["objective"]  # «avanzar aquí»
 		&"retreat": target = u["home"]
+		&"route": target = (at as Array)[0]  # un recorrido trazado a dedo: el primer punto ahora, el resto al llegar
 		_: target = position_of(unit_id, sim.now)  # hold: se queda donde esté al recibirla
 	var payload := {
 		"order_id": _take_id(),
@@ -234,6 +235,8 @@ func _issue_order(unit_id: StringName, kind: StringName, channel: StringName, at
 		"issued_at": sim.now,
 		"channel": channel,
 	}
+	if kind == &"route":
+		payload["route"] = (at as Array).slice(1)
 	sent_orders.append({
 		"order_id": payload["order_id"], "unit": unit_id, "kind": kind,
 		"channel": channel, "sent_at": sim.now,
@@ -325,15 +328,19 @@ func _on_order_arrive(_s: Simulation, d: Dictionary) -> void:
 	if d["channel"] == &"wire" and not line_intact(id):
 		sim.schedule(0, &"msg_lost", {"what": &"order", "reason": &"line_cut", "unit": id})
 		return
-	if _apply_order(id, d["kind"], d["target"]):
+	if _apply_order(id, d["kind"], d["target"], d.get("route", [])):
 		_send_report(id, &"ack", {"order_id": d["order_id"], "order": d["kind"]}, false)
 
 
 ## Aplica una orden que ya llegó a la unidad. Devuelve false si la unidad ya no existe.
-func _apply_order(id: StringName, kind: StringName, target: Vector2) -> bool:
+func _apply_order(id: StringName, kind: StringName, target: Vector2, route: Array = []) -> bool:
 	if units[id]["strength"] <= 0:
 		return false
 	units[id]["route"] = []  # una orden nueva anula el recorrido trazado
+	if kind == &"route":
+		move_unit(id, target, &"advancing")
+		units[id]["route"] = route
+		return true
 	if order_handlers.has(kind):
 		return (order_handlers[kind] as Callable).call(id)
 	if kind == &"hold":

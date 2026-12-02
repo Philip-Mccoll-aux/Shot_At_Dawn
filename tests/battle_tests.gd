@@ -32,6 +32,7 @@ func run() -> int:
 	test_plan_and_orders_d()
 	test_routes_and_gaps()
 	test_stretchers()
+	test_route_order()
 	completed = true
 	return failed
 
@@ -612,3 +613,20 @@ func test_stretchers() -> void:
 	b.comms.command(&"order", {"unit": id, "kind": &"stretchers", "channel": &"wire"})
 	b.sim.run_until(300)
 	check(int(u["wounded"]) == 120, "no se repiten antes de un cuarto de hora")
+
+
+func test_route_order() -> void:
+	var b := DemoScenario.build_somme(1916)
+	var id := &"bn5"
+	var s5: Dictionary = b.sectors[&"s5"]
+	var gx: float = s5["german_x"]
+	var pts: Array[Vector2] = [Vector2(gx - 400.0, 200.0), Vector2(gx - 300.0, 260.0)]
+	b.sim.run_until(Battle.ZERO_HOUR + 5)
+	b.comms.command(&"order", {"unit": id, "kind": &"route", "channel": &"wire", "target": pts})
+	b.sim.run_until(Battle.ZERO_HOUR + 20)
+	var u: Dictionary = b.comms.units[id]
+	check((u["target"] as Vector2).is_equal_approx(pts[0]) and u["status"] == &"advancing" and (u["route"] as Array).size() == 1,
+		"una ruta trazada en plena batalla es una orden: llega por el canal y la unidad va al primer punto")
+	b.comms.command(&"order", {"unit": id, "kind": &"hold", "channel": &"wire"})
+	b.sim.run_until(Battle.ZERO_HOUR + 40)
+	check((u["route"] as Array).is_empty() and u["status"] == &"holding", "una orden nueva anula la ruta que quedaba")

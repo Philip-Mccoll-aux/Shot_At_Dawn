@@ -178,13 +178,18 @@ func _add_point(screen: Vector2, first: bool) -> void:
 
 func _finish() -> void:
 	_line.clear_points()
+	var pts: Array[Vector2] = []
 	if _stroke.size() >= 2:
-		var pts := simplify(_stroke, MAX_POINTS)
-		demo.comms.command(&"plan_route", {"unit": unit, "points": pts})
-		changed.emit()
+		pts = simplify(_stroke, MAX_POINTS)
 	elif _stroke.size() == 1:
-		# un toque: el batallón va derecho a ese punto y se queda ahí
-		demo.comms.command(&"plan_route", {"unit": unit, "points": [_stroke[0]]})
+		pts = [_stroke[0]]  # un toque: el batallón va derecho a ese punto y se queda ahí
+	if not pts.is_empty():
+		if demo.battle.started:
+			# En plena batalla es una orden: viaja por el canal elegido y puede perderse
+			demo.comms.command(&"order", {"unit": unit, "kind": &"route", "channel": demo._channel, "target": pts})
+			demo.show_toast(Strings.t("route_sent") % demo.comms.units[unit]["name"], 3.0)
+		else:
+			demo.comms.command(&"plan_route", {"unit": unit, "points": pts})
 		changed.emit()
 	_stroke.clear()
 	_refresh_hint()

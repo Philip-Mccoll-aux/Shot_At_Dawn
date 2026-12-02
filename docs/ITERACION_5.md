@@ -76,4 +76,4 @@ calidad Alta; **146 y 63 k en calidad Baja**, que ahora acorta el alcance de los
 
 - Medir en la Pi (el coste de 12 batallones y el nuevo mapa).
 - IA de sección: buscar cráteres, tirarse al suelo por iniciativa, relevos entre olas.
-- Rutas durante la batalla (hoy solo en el plan; las órdenes en marcha siguen siendo mensajes).
+- (Hecho) Rutas durante la batalla: Unidad → «Trazar ruta (orden)»; viajan por línea o corredor y pueden perderse.
