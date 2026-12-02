@@ -83,6 +83,8 @@ var _no_fx := false  # solo para medir
 var death_rate: float = 30.0
 var _shown_alive: Dictionary = {}  # id -> soldados dibujados (fraccionario: caen de a poco)
 var _ragged: Dictionary = {}  # id -> 0..1, cuánto se desordenó la ola al avanzar
+var _dust_t: float = 0.0
+var _smoke_t: float = 0.0
 var _crouch_cur: Dictionary = {}  # id -> agachado suavizado
 var _move_dir: Dictionary = {}  # id -> última dirección de avance
 ## Alcance de dibujo de los objetos del campo según la calidad (Baja, Media, Alta).
@@ -800,7 +802,42 @@ func _perf_step(delta: float) -> void:
 	get_tree().quit()
 
 
+## Vida de fondo, barata: polvo que levantan los batallones al avanzar y columnas de humo de los pueblos
+## en ruinas del lado alemán. Solo cerca de la cámara y con la capacidad de humo disponible.
+func _ambient(delta: float) -> void:
+	if world.camera.level == 0 or fx.active_count() > fx.capacity() * 0.7:
+		return
+	var focus := Vector2(world.camera.focus.x, world.camera.focus.z)
+	_dust_t -= delta
+	if _dust_t <= 0.0:
+		_dust_t = 0.35
+		for id in comms.units:
+			var u: Dictionary = comms.units[id]
+			if u["status"] != &"advancing" and u["status"] != &"retreating":
+				continue
+			if not comms.is_visible(id):
+				continue
+			var p := comms.position_of(id, _clock)
+			if p.distance_to(focus) > 650.0:
+				continue
+			var dir: Vector2 = _move_dir.get(id, Vector2.RIGHT)
+			for k in 6:  # unas pocas nubecillas repartidas por la línea, detrás de las olas
+				var q := p + dir.orthogonal() * _body_rng.randf_range(-70.0, 70.0) - dir * _body_rng.randf_range(0.0, 70.0)
+				fx.puff(FxView.Kind.DIRT, _ground(q, 0.4), _body_rng.randf_range(6.0, 11.0), _body_rng.randf_range(2.5, 4.0), 0.0, 2.5, dir * 3.0)
+	_smoke_t -= delta
+	if _smoke_t <= 0.0:
+		_smoke_t = 1.6
+		for v: Dictionary in SommeMap.VILLAGES:
+			if bool(v["trees"]):
+				continue  # solo los pueblos arrasados del lado alemán
+			var c: Vector2 = v["center"]
+			if c.distance_to(focus) < 1300.0:
+				fx.puff(FxView.Kind.SMOKE, _ground(c + Vector2(_body_rng.randf_range(-12.0, 12.0), _body_rng.randf_range(-12.0, 12.0)), 3.0),
+					_body_rng.randf_range(10.0, 16.0), _body_rng.randf_range(14.0, 20.0), 0.0, _body_rng.randf_range(35.0, 55.0), Vector2(14.0, 3.0))
+
+
 func _sync_world(delta: float) -> void:
+	_ambient(delta)
 	dying.tick(delta)
 	var cam_scale := clampf(world.camera.distance / 450.0, 0.6, 6.0)
 	var map_mode := world.camera.level == 0
