@@ -3,8 +3,11 @@ extends SceneTree
 ##   godot --headless --path . --script res://tools/export_models.gd
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute("res://assets/models")
-	for key in ["british_infantry", "german_infantry"]:
-		for lod in 2:
+	var keys: Array = ["british_infantry", "german_infantry"]
+	keys.append_array(PropModels.keys())
+	for key in keys:
+		var lods := 2
+		for lod in lods:
 			var root := Node3D.new()
 			root.name = "%s_lod%d" % [key, lod]
 			var mi := MeshInstance3D.new()
