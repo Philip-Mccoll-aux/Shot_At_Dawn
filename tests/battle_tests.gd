@@ -29,6 +29,7 @@ func run() -> int:
 	test_lie_out()
 	test_mine_and_stalemate()
 	test_after_action()
+	test_plan_and_orders_d()
 	completed = true
 	return failed
 
@@ -398,3 +399,129 @@ func test_mine_and_stalemate() -> void:
 	busy.comms.command(&"order", {"unit": &"bn3", "kind": &"advance", "channel": &"wire"})
 	busy.sim.run_until(Battle.QUIET_FROM + Battle.QUIET_END + 60)
 	check(not busy.ended, "mientras hay unidades en marcha el ataque no se da por terminado")
+
+
+## Bloque D: humo, a saltos, más fuego a la alambrada, refuerzos, paloma, bengala, consolidar y bombarderos.
+func test_plan_and_orders_d() -> void:
+	# Humo: solo en su ventana, y el fuego que cruza tierra de nadie es menor
+	var losses := {}
+	for smoke in [false, true]:
+		var losses_sum := 0
+		for seed_value in [1916, 7, 31]:
+			var b := _b(seed_value)
+			b.comms.command(&"plan_mine", {"t": 0})
+			b.comms.command(&"plan_smoke", {"sector": &"s1", "on": smoke})
+			b.comms.command(&"plan_lift", {"sector": &"s1", "t": 5100})  # barrera temprana: las ametralladoras esperan
+			b.sim.run_until(Battle.ZERO_HOUR + 420)
+			losses_sum += 800 - int(b.comms.units[&"bn1"]["strength"])
+		losses[smoke] = losses_sum
+	check(losses[true] < losses[false] * 0.85, "con cortina de humo el 1st Bn pierde menos hombres cruzando (%d frente a %d en 3 partidas)" % [losses[true], losses[false]])
+	var w := _b()
+	w.comms.command(&"plan_smoke", {"sector": &"s2", "on": true})
+	check(not w.smoke_active(&"s2"), "el humo no está antes de su hora")
+	w.sim.run_until(Battle.SMOKE_FROM + 10)
+	check(w.smoke_active(&"s2") and not w.smoke_active(&"s1"), "el humo cubre solo el sector elegido, desde 3 min antes de la hora cero")
+	w.sim.run_until(Battle.SMOKE_TO + 10)
+	check(not w.smoke_active(&"s2"), "y se disipa a los 15 min")
+	w.comms.command(&"plan_smoke", {"sector": &"s1", "on": true})
+	check(not w.plan["smoke"].get(&"s1", false), "pasada la hora cero el plan ya no cambia")
+	# A saltos: más lentos, menos expuestos
+	var r := _b()
+	r.comms.command(&"plan_rushes", {"unit": &"bn1", "on": true})
+	r.sim.run_until(Battle.ZERO_HOUR + 20)
+	var p := Vector2(1050, 200)
+	check(r.comms.units[&"bn1"]["rushes"] and is_equal_approx(r.speed_factor(&"bn1", p), Battle.RUSH_SPEED) and is_equal_approx(r.exposure(&"bn1", p), Battle.RUSH_EXPOSURE),
+		"a saltos: velocidad %.1f y exposición %.1f en campo abierto" % [r.speed_factor(&"bn1", p), r.exposure(&"bn1", p)])
+	check(is_equal_approx(r.exposure(&"bn2", Vector2(1900, -560)), 1.0), "los que van al paso siguen al descubierto")
+	r.comms.command(&"order", {"unit": &"bn1", "kind": &"rushes", "channel": &"wire"})
+	r.sim.run_until(r.sim.now + 120)
+	check(not r.comms.units[&"bn1"]["rushes"], "la orden «a saltos / al paso» llega por la línea y cambia el paso")
+	# Más fuego a la alambrada: gasta una misión
+	var f := _b()
+	var wire0: float = f.sectors[&"s1"]["wire"]
+	var shells0: int = f.sectors[&"s1"]["shells"]
+	f.comms.command(&"plan_wire_fire", {"sector": &"s1", "on": true})
+	f.sim.run_until(Battle.ZERO_HOUR + 1)
+	check(float(f.sectors[&"s1"]["wire"]) < wire0 - 0.25 and int(f.sectors[&"s1"]["shells"]) == shells0 - 1,
+		"más fuego a la alambrada: la deja en %d %% y gasta una misión (%d -> %d)" % [int(float(f.sectors[&"s1"]["wire"]) * 100.0), shells0, f.sectors[&"s1"]["shells"]])
+	# Refuerzos: dos compañías, caminando desde el puesto de mando
+	var rf := _b()
+	rf.sim.run_until(Battle.ZERO_HOUR + 600)
+	var s1: int = rf.comms.units[&"bn1"]["strength"]
+	rf.comms.command(&"reinforce", {"unit": &"bn1"})
+	rf.comms.command(&"reinforce", {"unit": &"bn1"})
+	rf.comms.command(&"reinforce", {"unit": &"bn1"})
+	var reinf: Array = rf.comms.transit.filter(func(m: Dictionary) -> bool: return m["kind"] == &"reinforce")
+	check(rf.reserve_left == 0 and reinf.size() == 2 and int(reinf[0]["arrive"]) - rf.sim.now > 300, "solo hay dos compañías de reserva y tardan en llegar (%d s)" % (int(reinf[0]["arrive"]) - rf.sim.now))
+	var before_arrival: int = rf.comms.units[&"bn1"]["strength"]
+	rf.sim.run_until(int(reinf[0]["arrive"]) + 1)
+	check(int(rf.comms.units[&"bn1"]["strength"]) > before_arrival - 60 + Battle.COMPANY_MEN, "al llegar, el batallón suma sus hombres (%d -> %d)" % [s1, rf.comms.units[&"bn1"]["strength"]])
+	# Paloma: llega con la línea cortada; bengala: dice dónde, no cuántos
+	var pg := _b()
+	pg.sim.run_until(1000)  # la línea del 2.º ya está cortada
+	check(not pg.comms.line_intact(&"bn2"), "(la línea del 2nd Bn está cortada)")
+	pg.comms.units[&"bn2"]["strength"] = 555
+	pg.comms.command(&"pigeon", {"unit": &"bn2"})
+	pg.sim.run_until(1000 + Battle.PIGEON_DELAY + 5)
+	var got: Array = pg.comms.inbox.filter(func(rp: Dictionary) -> bool: return rp["kind"] == &"pigeon")
+	var lost: Array = pg.comms.history.filter(func(h: Dictionary) -> bool: return h["kind"] == &"msg_lost" and h["reason"] == &"pigeon_lost")
+	check(got.size() + lost.size() == 1 and int(pg.comms.units[&"bn2"]["pigeons"]) == Battle.PIGEONS - 1, "la paloma vuela aunque la línea esté cortada (y a veces no llega)")
+	if got.size() == 1:
+		check(int(got[0]["strength"]) == 555 and got[0]["channel"] == &"pigeon", "la paloma trae cuántos quedan")
+	pg.comms.command(&"pigeon", {"unit": &"bn2"})
+	pg.comms.command(&"pigeon", {"unit": &"bn2"})
+	check(int(pg.comms.units[&"bn2"]["pigeons"]) == 0, "cada batallón lleva solo %d palomas" % Battle.PIGEONS)
+	var believed: int = pg.comms.belief[&"bn1"]["strength"]
+	pg.comms.units[&"bn1"]["strength"] = 432
+	pg.comms.command(&"flare", {"unit": &"bn1"})
+	pg.sim.run_until(pg.sim.now + Battle.FLARE_DELAY + 2)
+	var fl: Array = pg.comms.inbox.filter(func(rp: Dictionary) -> bool: return rp["kind"] == &"flare")
+	check(fl.size() == 1 and int(fl[0]["strength"]) == believed, "la bengala se ve desde el puesto de observación y dice dónde está, no cuántos quedan")
+	# Consolidar: con la trinchera fortificada aguanta una guarnición menor
+	var c := _b()
+	c.sim.run_until(5390)
+	_place(c, &"bn1", Vector2(1235, 200), &"advancing")
+	c.comms.units[&"bn1"]["target"] = Vector2(1250, 205)
+	c.sim.run_until(5420)
+	check(c.sectors[&"s1"]["captured"], "(trinchera tomada)")
+	c.comms.units[&"bn1"]["strength"] = 290
+	c.comms.command(&"order", {"unit": &"bn1", "kind": &"consolidate", "channel": &"runner"})
+	c.sim.run_until(int(c.sectors[&"s1"]["captured_at"]) + Battle.COUNTERATTACK_AFTER - 10)
+	check(c.dug_in(&"bn1"), "tras un cuarto de hora cavando, la trinchera tomada está consolidada")
+	c.sim.run_until(int(c.sectors[&"s1"]["captured_at"]) + Battle.COUNTERATTACK_AFTER + 20)
+	check(c.sectors[&"s1"]["captured"], "consolidada, una guarnición de %d rechaza el contraataque (sin consolidar harían falta %d)" % [c.comms.units[&"bn1"]["strength"], Battle.HOLD_STRENGTH])
+	var nc := _b()
+	nc.sim.run_until(5390)
+	_place(nc, &"bn1", Vector2(1235, 200), &"advancing")
+	nc.comms.units[&"bn1"]["target"] = Vector2(1250, 205)
+	nc.sim.run_until(5420)
+	nc.comms.units[&"bn1"]["strength"] = 290
+	nc.sim.run_until(int(nc.sectors[&"s1"]["captured_at"]) + Battle.COUNTERATTACK_AFTER + 20)
+	check(not nc.sectors[&"s1"]["captured"], "la misma guarnición sin consolidar pierde la trinchera")
+	# Bombarderos: lejos, no pueden; cerca, asaltan con ventaja
+	var bo := _b()
+	bo.sim.run_until(Battle.ZERO_HOUR + 400)
+	_place(bo, &"bn1", Vector2(1000, 200), &"pinned")
+	bo.comms.command(&"order", {"unit": &"bn1", "kind": &"bombers", "channel": &"wire"})
+	bo.sim.run_until(bo.sim.now + 300)
+	check(bo.comms.inbox.any(func(rp: Dictionary) -> bool: return rp["kind"] == &"bombers_failed"), "desde lejos los bombarderos no pueden ir")
+	_place(bo, &"bn1", Vector2(1130, 200), &"pinned")
+	var men: int = bo.comms.units[&"bn1"]["strength"]
+	bo.comms.command(&"order", {"unit": &"bn1", "kind": &"bombers", "channel": &"wire"})
+	bo.sim.run_until(bo.sim.now + 40)
+	check(bo.events.any(func(e: Dictionary) -> bool: return e["kind"] == &"bombers") and int(bo.comms.units[&"bn1"]["strength"]) <= men - Battle.BOMBERS_MEN,
+		"cerca de la trinchera, los bombarderos atacan por los ramales")
+	# Todo entra en el replay
+	var x := _b()
+	x.comms.command(&"plan_smoke", {"sector": &"s1", "on": true})
+	x.comms.command(&"plan_rushes", {"unit": &"bn2", "on": true})
+	x.comms.command(&"plan_wire_fire", {"sector": &"s2", "on": true})
+	x.sim.run_until(Battle.ZERO_HOUR + 300)
+	x.comms.command(&"reinforce", {"unit": &"bn2"})
+	x.comms.command(&"pigeon", {"unit": &"bn1"})
+	x.comms.command(&"flare", {"unit": &"bn2"})
+	x.comms.command(&"order", {"unit": &"bn1", "kind": &"consolidate", "channel": &"wire"})
+	x.sim.run_until(Battle.ZERO_HOUR + 3000)
+	var y := _b()
+	y.comms.replay(x.comms.commands, Battle.ZERO_HOUR + 3000)
+	check(x.state_digest() == y.state_digest(), "las órdenes nuevas se reproducen igual en el replay")

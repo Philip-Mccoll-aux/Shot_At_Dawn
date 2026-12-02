@@ -77,6 +77,30 @@ func _run() -> void:
 			lie_btn = w
 	lie_btn.button_pressed = true
 	check(demo.battle.plan["lie_out"].get(&"bn1", false), "el plan permite salir antes y tumbarse en tierra de nadie")
+	var smoke_btn: Button = null
+	var wire_btn: Button = null
+	var rush_btn: Button = null
+	for w: Button in demo._plan_widgets:
+		if w.has_meta("smoke") and w.get_meta("smoke") == &"s2":
+			smoke_btn = w
+		if w.has_meta("wire_fire") and w.get_meta("wire_fire") == &"s2":
+			wire_btn = w
+		if w.has_meta("rushes") and w.get_meta("rushes") == &"bn2":
+			rush_btn = w
+	check(smoke_btn != null and wire_btn != null and rush_btn != null and smoke_btn.text.contains("S2"), "el plan ofrece humo y más fuego a la alambrada por sector, y avanzar a saltos (%s)" % (smoke_btn.text if smoke_btn else "-"))
+	smoke_btn.button_pressed = true
+	wire_btn.button_pressed = true
+	rush_btn.button_pressed = true
+	check(demo.battle.plan["smoke"].get(&"s2", false) and demo.battle.plan["wire_fire"].get(&"s2", false) and demo.battle.plan["rushes"].get(&"bn2", false),
+		"marcar humo, alambrada y a saltos cambia el plan")
+	check(demo._plan_info.text.contains("→"), "el plan anticipa cómo quedará la alambrada con más fuego")
+	var radial_ids: Array = []
+	for cat: Dictionary in RadialMenu.build_tree():
+		for kid: Dictionary in cat["children"]:
+			if kid["enabled"]:
+				radial_ids.append(kid["item"]["id"])
+	check(["pigeon", "flare", "rushes", "consolidate", "bombers", "reinforce"].all(func(i: String) -> bool: return i in radial_ids),
+		"el menú radial ofrece paloma, bengala, a saltos, consolidar, bombarderos y refuerzos")
 	demo.drawer.close()
 
 	# Menú radial (modo toque): Infantería -> Avanzar
@@ -104,7 +128,7 @@ func _run() -> void:
 	var c0: Vector2 = demo.radial.center()
 	demo.radial._input(_drag(5, c0 + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 140.0))
 	var c1: Vector2 = demo.radial.center()
-	var hold_pos := c1 + Vector2.from_angle(RadialMenu.angle_of(2, 4)) * 140.0
+	var hold_pos := c1 + Vector2.from_angle(RadialMenu.angle_of(2, 7)) * 140.0
 	demo.radial._input(_drag(5, hold_pos))
 	demo.radial._input(_touch(5, false, hold_pos))
 	check(demo.comms.sent_orders.size() == 2 and demo.comms.sent_orders[1]["kind"] == &"hold" and not demo.radial.is_open(),

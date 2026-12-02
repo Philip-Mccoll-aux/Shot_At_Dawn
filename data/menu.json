@@ -21,14 +21,13 @@
         {
           "id": "pigeon",
           "label": {
-            "es": "Enviar paloma",
-            "en": "Send pigeon"
+            "es": "Soltar paloma",
+            "en": "Release pigeon"
           },
-          "enabled": false,
-          "soon": {
-            "es": "Iteración 3",
-            "en": "Iteration 3"
-          }
+          "action": {
+            "command": "pigeon"
+          },
+          "enabled": true
         },
         {
           "id": "flare",
@@ -36,11 +35,10 @@
             "es": "Bengala",
             "en": "Flare"
           },
-          "enabled": false,
-          "soon": {
-            "es": "Iteración 3",
-            "en": "Iteration 3"
-          }
+          "action": {
+            "command": "flare"
+          },
+          "enabled": true
         }
       ]
     },
@@ -142,6 +140,42 @@
             "kind": "retreat"
           },
           "enabled": true
+        },
+        {
+          "id": "rushes",
+          "label": {
+            "es": "A saltos / al paso",
+            "en": "Rushes / walk"
+          },
+          "action": {
+            "command": "order",
+            "kind": "rushes"
+          },
+          "enabled": true
+        },
+        {
+          "id": "consolidate",
+          "label": {
+            "es": "Consolidar",
+            "en": "Consolidate"
+          },
+          "action": {
+            "command": "order",
+            "kind": "consolidate"
+          },
+          "enabled": true
+        },
+        {
+          "id": "bombers",
+          "label": {
+            "es": "Bombarderos",
+            "en": "Bombers"
+          },
+          "action": {
+            "command": "order",
+            "kind": "bombers"
+          },
+          "enabled": true
         }
       ]
     },
@@ -153,22 +187,21 @@
       },
       "items": [
         {
+          "id": "reinforce",
+          "label": {
+            "es": "Refuerzos (1 compañía)",
+            "en": "Reinforce (1 company)"
+          },
+          "action": {
+            "command": "reinforce"
+          },
+          "enabled": true
+        },
+        {
           "id": "ammo",
           "label": {
             "es": "Munición",
             "en": "Ammunition"
-          },
-          "enabled": false,
-          "soon": {
-            "es": "Iteración 6",
-            "en": "Iteration 6"
-          }
-        },
-        {
-          "id": "relief",
-          "label": {
-            "es": "Relevo de tropas",
-            "en": "Troop relief"
           },
           "enabled": false,
           "soon": {

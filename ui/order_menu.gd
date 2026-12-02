@@ -4,7 +4,7 @@ extends RefCounted
 ## marcadores de iteraciones futuras: se ven, pero no hacen nada.
 
 const PATH := "res://data/menu.json"
-const KNOWN_COMMANDS := ["order", "patrol_line", "lift_barrage", "fire_mission"]
+const KNOWN_COMMANDS := ["order", "patrol_line", "lift_barrage", "fire_mission", "reinforce", "pigeon", "flare"]
 
 static var _data: Dictionary = {}
 
@@ -57,6 +57,10 @@ static func perform(item: Dictionary, unit: StringName, channel: StringName, com
 			if sector == &"" or not comms.command_handlers.has(StringName(action["command"])):
 				return false
 			comms.command(StringName(action["command"]), {"sector": sector})
+		"reinforce", "pigeon", "flare":
+			if not comms.command_handlers.has(StringName(action["command"])):
+				return false
+			comms.command(StringName(action["command"]), {"unit": unit})
 		_:
 			return false
 	return true

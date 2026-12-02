@@ -31,8 +31,11 @@ tools/perf_matrix.sh ~/Godot_v4.3-stable_linux.arm64     # el spike (soldados y 
 ## Ejecutar
 
 ```bash
-godot --path .                  # demo (Iteración 2: interfaz táctil)
+godot --path .                  # la batalla del 1 de julio de 1916
 ```
+
+La batalla jugable está en [docs/ITERACION_3.md](docs/ITERACION_3.md); lo último (olas, paisaje, mina, humo,
+palomas, bengalas, refuerzos...) en [docs/ITERACION_4.md](docs/ITERACION_4.md).
 
 Detalles de la interfaz en [docs/ITERACION_2.md](docs/ITERACION_2.md). Controles: un dedo (o ratón) arrastra, dos dedos pellizcan/giran, rueda del ratón = zoom,
 WASD/QE como atajos de desarrollo. Detalles y medición de rendimiento en [docs/ITERACION_1.md](docs/ITERACION_1.md).

@@ -40,6 +40,9 @@ var observers: Array = []
 var speed_factor: Callable = func(_id: StringName, _pos: Vector2) -> float: return 1.0
 ## Comandos que añaden otros módulos (la batalla): nombre -> Callable(args).
 var command_handlers: Dictionary = {}
+## Órdenes especiales que define la batalla (a saltos, consolidar, bombarderos...): tipo -> Callable(id) -> bool.
+## Viajan como cualquier orden (línea o corredor) y se aplican al llegar.
+var order_handlers: Dictionary = {}
 ## Quién va a pie por el campo con un mensaje o a revisar una línea (solo para dibujarlo; la sim ya decidió
 ## si llega). {kind: runner|patrol, unit, from, to, depart, arrive, lost, stop_at (-1 o hasta cuándo se queda)}
 var transit: Array = []
@@ -327,6 +330,8 @@ func _on_order_arrive(_s: Simulation, d: Dictionary) -> void:
 func _apply_order(id: StringName, kind: StringName, target: Vector2) -> bool:
 	if units[id]["strength"] <= 0:
 		return false
+	if order_handlers.has(kind):
+		return (order_handlers[kind] as Callable).call(id)
 	if kind == &"hold":
 		halt(id, &"holding")
 	else:
@@ -344,6 +349,21 @@ func order_direct(id: StringName, kind: StringName, target: Variant = null) -> v
 ## Informe importante de una unidad (lo usa la batalla: clavados, en retirada, trinchera tomada...).
 func report(id: StringName, kind: StringName, extra: Dictionary = {}) -> void:
 	_send_report(id, kind, extra, false)
+
+
+## Un informe que no va por la línea ni por corredor (paloma, bengala): llega tras `delay` s si no se pierde.
+## Sin `with_strength` no dice cuántos quedan (una bengala solo dice dónde y qué).
+func report_via(id: StringName, kind: StringName, channel: StringName, delay: int, lost: bool, with_strength: bool) -> void:
+	var u: Dictionary = units[id]
+	var payload := {
+		"report_id": _take_id(), "unit": id, "kind": kind, "observed_at": sim.now,
+		"pos": position_of(id, sim.now), "strength": u["strength"] if with_strength else belief[id]["strength"],
+		"status": u["status"], "extra": {}, "updates_belief": true, "channel": channel,
+	}
+	if lost:
+		sim.schedule(delay, &"msg_lost", {"what": &"report", "reason": StringName(String(channel) + "_lost"), "unit": id})
+	else:
+		sim.schedule(delay, &"report_arrive", payload)
 
 
 ## Pone una unidad en marcha hacia `target` (por tramos; ver `_step`).

@@ -55,11 +55,36 @@ const QUIET_FROM := ZERO_HOUR + 3600  # desde aquí, si no pasa nada durante QUI
 const QUIET_END := 900
 const LIE_OUT_AT := ZERO_HOUR - 900  # 07:15: los que salen antes se tumban en tierra de nadie
 const LIE_OUT_FRACTION := 0.45  # qué parte de tierra de nadie cruzan antes de tumbarse
+# Plan y órdenes del bloque D
+const SMOKE_FROM := ZERO_HOUR - 180  # la cortina de humo se lanza 3 min antes de la hora cero
+const SMOKE_TO := ZERO_HOUR + 900  # y dura un cuarto de hora
+const SMOKE_FIRE := 0.45  # fuego alemán a más de 150 m a través del humo
+const SMOKE_FLANK := 0.3  # las ametralladoras de flanqueo apenas ven
+const SMOKE_ALERT := 0.75  # pero el humo anuncia el ataque: salen antes de los refugios
+const RUSH_SPEED := 0.7  # a saltos: de cráter en cráter, más lento...
+const RUSH_EXPOSURE := 0.6  # ...pero mucho menos expuestos
+const WIRE_FIRE_CUT := 0.3  # una hora más de fuego sobre la alambrada (gasta una misión)
+const CONSOLIDATE_TIME := 900  # s cavando y montando sacos en la trinchera tomada
+const DUG_IN_HOLD := 0.6  # con la trinchera consolidada basta con esta parte de HOLD_STRENGTH
+const BOMBERS_RANGE := 170.0  # a menos de esto de la trinchera alemana pueden ir los bombarderos
+const BOMBERS_MEN := 30  # hombres que se juegan en el asalto con granadas
+const BOMBERS_BONUS := 0.55  # la defensa cuenta menos ante un ataque por los ramales con granadas
+const BOMBERS_COOLDOWN := 600
+const RESERVE_COMPANIES := 2  # compañías de la reserva de brigada que se pueden mandar
+const COMPANY_MEN := 150
+const COMPANY_SPEED := 0.9  # m/s cargando material por las trincheras de comunicación
+const PIGEONS := 2  # palomas que lleva cada batallón
+const PIGEON_DELAY := 480  # s hasta el palomar del cuartel
+const PIGEON_LOSS := 10  # %
+const FLARES := 3  # bengalas por batallón
+const FLARE_SEEN := 1500.0  # a menos de esto de un observador la bengala se ve
+const FLARE_DELAY := 20
 
 var comms: Comms
 var sim: Simulation
 var sectors: Dictionary = {}
-var plan: Dictionary = {"lift": {}, "assault": {}, "lie_out": {}, "mine": MINE_CHOICES[0]}
+var plan: Dictionary = {"lift": {}, "assault": {}, "lie_out": {}, "mine": MINE_CHOICES[0], "smoke": {}, "rushes": {}, "wire_fire": {}}
+var reserve_left: int = RESERVE_COMPANIES
 var mine_done := false
 var mine_pos := Vector2.ZERO
 var _quiet_since: int = -1
@@ -87,6 +112,16 @@ func _init(comms_: Comms) -> void:
 	comms.command_handlers[&"lift_barrage"] = _cmd_lift
 	comms.command_handlers[&"fire_mission"] = _cmd_fire_mission
 	comms.command_handlers[&"end_day"] = func(_a: Dictionary) -> void: end_battle(&"called_off")
+	comms.command_handlers[&"plan_smoke"] = _cmd_plan_smoke
+	comms.command_handlers[&"plan_rushes"] = _cmd_plan_rushes
+	comms.command_handlers[&"plan_wire_fire"] = _cmd_plan_wire_fire
+	comms.command_handlers[&"reinforce"] = _cmd_reinforce
+	comms.command_handlers[&"pigeon"] = _cmd_pigeon
+	comms.command_handlers[&"flare"] = _cmd_flare
+	comms.order_handlers[&"rushes"] = _order_rushes
+	comms.order_handlers[&"consolidate"] = _order_consolidate
+	comms.order_handlers[&"bombers"] = _order_bombers
+	sim.on(&"reinforce_arrive", _on_reinforce_arrive)
 
 
 # ------------------------------------------------------------------ construcción
@@ -115,6 +150,11 @@ func start() -> void:
 		u["ff_reported_at"] = -100000
 		u["pinned_at"] = -1
 		u["crawling"] = false
+		u["rushes"] = false
+		u["consolidating_at"] = -1
+		u["bombers_at"] = -100000
+		u["pigeons"] = PIGEONS
+		u["flares"] = FLARES
 		if comms.is_friendly(id) and not plan["assault"].has(id):
 			plan["assault"][id] = u.get("assault", false)
 	sim.schedule(TICK, &"battle_tick", {})
@@ -181,6 +221,8 @@ func speed_factor(id: StringName, p: Vector2) -> float:
 	var s := sector_of(id)
 	if not s.is_empty() and comms.is_friendly(id) and in_wire(s, p):
 		return maxf(0.15, 1.0 - 0.8 * float(s["wire"]))
+	if u.get("rushes", false) and u["status"] == &"advancing":
+		return RUSH_SPEED
 	return 1.0
 
 
@@ -196,14 +238,28 @@ func exposure(id: StringName, p: Vector2) -> float:
 		if absf(p.x - float(s["brit_x"])) < TRENCH_TOL and u["status"] == &"holding":
 			return 0.1  # en la trinchera propia (también los que llegaron huyendo)
 		if s["captured"] and absf(p.x - float(s["german_x"])) < 35.0:
-			return 0.15
+			return 0.07 if dug_in(id) else 0.15  # consolidada: parapeto vuelto hacia el enemigo y sacos
 	if u.get("routed", false):
 		return 0.7  # huyendo, de espaldas, al descubierto
 	if not s.is_empty() and in_wire(s, p):
 		return 1.3  # amontonados en los huecos de la alambrada
 	if u["status"] == &"holding":
 		return 0.4  # quietos en campo abierto, aprovechando los cráteres
+	if u.get("rushes", false):
+		return RUSH_EXPOSURE  # a saltos: la mayor parte del tiempo, pegados al suelo
 	return 1.0
+
+
+## ¿Cubre el humo este sector ahora?
+func smoke_active(sector: StringName) -> bool:
+	return bool(plan["smoke"].get(sector, false)) and sim.now >= SMOKE_FROM and sim.now < SMOKE_TO
+
+
+## ¿Tiene esta unidad la trinchera consolidada (cavó y montó sacos el tiempo suficiente)?
+func dug_in(id: StringName) -> bool:
+	var u: Dictionary = comms.units[id]
+	return int(u.get("consolidating_at", -1)) >= 0 and u["status"] == &"holding" \
+		and sim.now - int(u["consolidating_at"]) >= CONSOLIDATE_TIME
 
 
 func british_strength() -> int:
@@ -231,7 +287,7 @@ func captured_count() -> int:
 
 
 func state_digest() -> int:
-	return hash([comms.state_digest(), var_to_str(sectors), var_to_str(plan), var_to_str(result), detained, started, ended])
+	return hash([comms.state_digest(), var_to_str(sectors), var_to_str(plan), var_to_str(result), detained, started, ended, reserve_left])
 
 
 # ------------------------------------------------------------------ comandos
@@ -267,6 +323,117 @@ func _cmd_plan_mine(a: Dictionary) -> void:
 	if started or mine_done or not t in MINE_CHOICES or (t > 0 and t <= sim.now):
 		return
 	plan["mine"] = t
+
+
+## Cortina de humo sobre tierra de nadie en un sector (como en Gommecourt).
+func _cmd_plan_smoke(a: Dictionary) -> void:
+	var sid: StringName = StringName(a["sector"])
+	if started or not sectors.has(sid):
+		return
+	plan["smoke"][sid] = bool(a["on"])
+
+
+## Avanzar a saltos desde la hora cero, en vez de al paso en línea.
+func _cmd_plan_rushes(a: Dictionary) -> void:
+	var id: StringName = StringName(a["unit"])
+	if started or not comms.units.has(id) or not comms.is_friendly(id):
+		return
+	plan["rushes"][id] = bool(a["on"])
+
+
+## Una hora más de fuego contra la alambrada antes del ataque. Gasta una misión de fuego del sector.
+func _cmd_plan_wire_fire(a: Dictionary) -> void:
+	var sid: StringName = StringName(a["sector"])
+	if started or not sectors.has(sid):
+		return
+	plan["wire_fire"][sid] = bool(a["on"])
+
+
+## Una compañía de la reserva de brigada sale del puesto de mando hacia donde está la unidad.
+func _cmd_reinforce(a: Dictionary) -> void:
+	var id: StringName = StringName(a["unit"])
+	if ended or reserve_left <= 0 or not comms.units.has(id) or not comms.is_friendly(id) or comms.units[id]["strength"] <= 0:
+		return
+	reserve_left -= 1
+	var to := comms.position_of(id, sim.now)
+	var travel := maxi(60, int(ceil(comms.hq_pos.distance_to(to) / COMPANY_SPEED)))
+	comms.transit.append({"kind": &"reinforce", "unit": id, "from": comms.hq_pos, "to": to, "depart": sim.now,
+		"arrive": sim.now + travel, "lost": false, "stop_at": -1})
+	sim.schedule(travel, &"reinforce_arrive", {"unit": id})
+
+
+func _on_reinforce_arrive(_s: Simulation, d: Dictionary) -> void:
+	var id: StringName = d["unit"]
+	var u: Dictionary = comms.units[id]
+	if ended or int(u["strength"]) <= 0:
+		return
+	u["strength"] = int(u["strength"]) + COMPANY_MEN
+	u["morale"] = minf(100.0, float(u["morale"]) + 20.0)
+	if u["routed"]:
+		u["routed"] = false
+	comms.report(id, &"reinforced", {"men": COMPANY_MEN})
+	events.append({"t": sim.now, "kind": &"reinforced", "unit": id, "pos": comms.position_of(id, sim.now)})
+
+
+## El batallón suelta una paloma con su informe: llega aunque la línea esté cortada.
+func _cmd_pigeon(a: Dictionary) -> void:
+	var id: StringName = StringName(a["unit"])
+	if not comms.units.has(id) or not comms.is_friendly(id) or int(comms.units[id].get("pigeons", 0)) <= 0 or comms.units[id]["strength"] <= 0:
+		return
+	comms.units[id]["pigeons"] = int(comms.units[id]["pigeons"]) - 1
+	var lost := sim.rng.range_int(0, 99) < PIGEON_LOSS
+	comms.report_via(id, &"pigeon", &"pigeon", PIGEON_DELAY, lost, true)
+
+
+## Bengala: si la ve un observador, se sabe al momento dónde está y qué hace (no cuántos quedan).
+func _cmd_flare(a: Dictionary) -> void:
+	var id: StringName = StringName(a["unit"])
+	if not comms.units.has(id) or not comms.is_friendly(id) or int(comms.units[id].get("flares", 0)) <= 0 or comms.units[id]["strength"] <= 0:
+		return
+	comms.units[id]["flares"] = int(comms.units[id]["flares"]) - 1
+	var p := comms.position_of(id, sim.now)
+	var seen := false
+	for o: Dictionary in comms.observers:
+		if p.distance_to(o["pos"]) <= FLARE_SEEN:
+			seen = true
+	events.append({"t": sim.now, "kind": &"flare", "unit": id, "pos": p})
+	if seen:
+		comms.report_via(id, &"flare", &"flare", FLARE_DELAY, false, false)
+
+
+# Órdenes que viajan a la unidad (por línea o corredor) y se aplican al llegar
+
+## A saltos <-> al paso.
+func _order_rushes(id: StringName) -> bool:
+	var u: Dictionary = comms.units[id]
+	u["rushes"] = not bool(u.get("rushes", false))
+	return true
+
+
+## Parar y fortificar donde están (sobre todo en una trinchera tomada, antes del contraataque).
+func _order_consolidate(id: StringName) -> bool:
+	comms.halt(id, &"holding")
+	comms.units[id]["consolidating_at"] = sim.now
+	return true
+
+
+## Bombarderos: un grupo con granadas ataca la trinchera alemana por los ramales.
+func _order_bombers(id: StringName) -> bool:
+	var u: Dictionary = comms.units[id]
+	var s := sector_of(id)
+	if s.is_empty() or s["captured"]:
+		return true
+	var g: Dictionary = comms.units[s["german"]]
+	var p := comms.position_of(id, sim.now)
+	if p.distance_to(s["german_pos"]) > BOMBERS_RANGE or int(u["strength"]) <= BOMBERS_MEN * 2 \
+			or g["routed"] or int(g["strength"]) <= 0 or sim.now - int(u["bombers_at"]) < BOMBERS_COOLDOWN:
+		comms.report(id, &"bombers_failed")
+		return true
+	u["bombers_at"] = sim.now
+	u["strength"] = int(u["strength"]) - BOMBERS_MEN
+	events.append({"t": sim.now, "kind": &"bombers", "unit": id, "pos": p, "sector": s["id"]})
+	_assault(s["id"], id, BOMBERS_BONUS)
+	return true
 
 
 func mine_sector() -> StringName:
@@ -360,6 +527,15 @@ func _on_lie_out(_s: Simulation, _d: Dictionary) -> void:
 
 func _on_zero_hour(_s: Simulation, _d: Dictionary) -> void:
 	started = true
+	for sid in sectors:
+		var sc: Dictionary = sectors[sid]
+		if plan["wire_fire"].get(sid, false) and int(sc["shells"]) > 0:
+			sc["shells"] = int(sc["shells"]) - 1
+			sc["wire"] = maxf(0.05, float(sc["wire"]) - WIRE_FIRE_CUT)
+		if plan["smoke"].get(sid, false):
+			sc["recover"] = int(round(float(sc["recover"]) * SMOKE_ALERT))
+	for id in plan["rushes"]:
+		comms.units[id]["rushes"] = bool(plan["rushes"][id])
 	for id in plan["assault"]:
 		if plan["assault"][id] and comms.units[id]["strength"] > 0:
 			comms.order_direct(id, &"advance")  # el silbato: acordado de antemano, sin mensajes
@@ -443,7 +619,8 @@ func _sector_tick(sid: StringName, losses: Dictionary, under_fire: Dictionary) -
 	var front_mgs := 0.0
 	if not german_suppressed(sid) and not g["routed"] and g["strength"] > 0:
 		front_mgs = float(g.get("mgs", 4)) * float(g["strength"]) / float(g["start_strength"])
-	var flank := FLANK_MGS if started else 0.0
+	var smoke := smoke_active(sid)
+	var flank := (FLANK_MGS * (SMOKE_FLANK if smoke else 1.0)) if started else 0.0
 	if front_mgs + flank > 0.0:
 		var targets: Array[StringName] = []
 		for id in brits:
@@ -457,6 +634,8 @@ func _sector_tick(sid: StringName, losses: Dictionary, under_fire: Dictionary) -
 			var p := comms.position_of(id, sim.now)
 			var d := p.distance_to(gpos)
 			var range_f := clampf(1.0 - (d - 200.0) / (MG_RANGE - 200.0) * 0.75, 0.25, 1.0)
+			if smoke and d > 150.0:
+				range_f *= SMOKE_FIRE  # disparan a ciegas a través del humo
 			var ex := exposure(id, p)
 			var fire := mgs * MG_RATE * range_f * ex
 			if d <= RIFLE_RANGE and front_mgs > 0.0:
@@ -483,14 +662,14 @@ func _sector_tick(sid: StringName, losses: Dictionary, under_fire: Dictionary) -
 			_assault(sid, id)
 
 
-func _assault(sid: StringName, id: StringName) -> void:
+func _assault(sid: StringName, id: StringName, defense_mult: float = 1.0) -> void:
 	var s: Dictionary = sectors[sid]
 	var u: Dictionary = comms.units[id]
 	var gid: StringName = s["german"]
 	var g: Dictionary = comms.units[gid]
 	u["assaulted_at"] = sim.now
 	var att := float(u["strength"]) * float(u["morale"]) / 100.0
-	var defn := float(g["strength"]) * float(g["morale"]) / 100.0 * 2.2
+	var defn := float(g["strength"]) * float(g["morale"]) / 100.0 * 2.2 * defense_mult
 	if german_suppressed(sid):
 		defn *= 0.35  # todavía en los refugios: se les sorprende
 	if att > defn:
@@ -535,10 +714,14 @@ func _on_counterattack(_s: Simulation, d: Dictionary) -> void:
 				and comms.position_of(id, sim.now).distance_to(s["german_pos"]) <= 160.0:
 			holders.append(id)
 			total += int(u["strength"])
-	if total >= HOLD_STRENGTH:
+	var fortified := false
+	for id in holders:
+		fortified = fortified or dug_in(id)
+	var need := float(HOLD_STRENGTH) * (DUG_IN_HOLD if fortified else 1.0)
+	if total >= need:
 		for id in holders:
 			var u: Dictionary = comms.units[id]
-			u["strength"] = int(u["strength"]) - int(round(float(u["strength"]) * 0.1))
+			u["strength"] = int(u["strength"]) - int(round(float(u["strength"]) * (0.05 if fortified else 0.1)))
 			comms.report(id, &"counter_repulsed")
 		events.append({"t": sim.now, "kind": &"counter_repulsed", "sector": sid, "pos": s["german_pos"], "unit": holders[0] if not holders.is_empty() else &""})
 		return
@@ -633,6 +816,8 @@ func _apply(losses: Dictionary, under_fire: Dictionary) -> void:
 		var in_own_trench := not s.is_empty() and absf(p.x - float(s["brit_x"])) < TRENCH_TOL
 		if u["crawling"] and u["status"] == &"holding":
 			u["crawling"] = false
+		if u["status"] != &"holding":
+			u["consolidating_at"] = -1  # si se mueven, lo cavado se queda atrás
 		if u["status"] == &"pinned":
 			if int(u["pinned_at"]) < 0:
 				u["pinned_at"] = sim.now

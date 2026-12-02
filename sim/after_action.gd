@@ -8,6 +8,7 @@ const REPORT_OF := {
 	&"lying_out": &"lying_out", &"zero_hour": &"zero_hour", &"pinned": &"pinned", &"routed": &"routed",
 	&"captured": &"captured", &"assault_failed": &"assault_failed", &"friendly_fire": &"friendly_fire",
 	&"counter_repulsed": &"counter_repulsed", &"trench_lost": &"routed", &"mine": &"mine",
+	&"reinforced": &"reinforced",
 }
 const MATCH_WINDOW := 120  # s: un informe observado poco después del hecho lo cuenta
 const MAX_ROWS := 11
@@ -69,12 +70,14 @@ static func timeline(battle: Battle) -> Array:
 
 ## Recuento de lo que se perdió por el camino.
 static func losses_summary(comms: Comms) -> Dictionary:
-	var out := {"runners_lost": 0, "wire_lost": 0, "patrols_lost": 0, "never_known": 0}
+	var out := {"runners_lost": 0, "wire_lost": 0, "patrols_lost": 0, "never_known": 0, "pigeons_lost": 0}
 	for h: Dictionary in comms.history:
 		match h["kind"]:
 			&"msg_lost":
 				if h["reason"] == &"runner_lost":
 					out["runners_lost"] += 1
+				elif h["reason"] == &"pigeon_lost":
+					out["pigeons_lost"] += 1
 				else:
 					out["wire_lost"] += 1
 			&"patrol_lost":

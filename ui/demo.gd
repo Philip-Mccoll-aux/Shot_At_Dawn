@@ -153,8 +153,34 @@ func perform_item(item: Dictionary) -> bool:
 	var sector := _sector_at(_press_point) if _press_point != null else StringName(comms.units[_selected].get("sector", &""))
 	if sector != &"":
 		ctx["sector"] = sector
+	var cmd: String = item.get("action", {}).get("command", "")
+	var u: Dictionary = comms.units[_selected]
+	var uname: String = u["name"]
+	match cmd:  # recursos limitados: se avisa en vez de mandar una orden que no puede cumplirse
+		"reinforce":
+			if battle.reserve_left <= 0:
+				show_toast(Strings.t("no_reserve"), 3.0)
+				return false
+		"pigeon":
+			if int(u.get("pigeons", 0)) <= 0:
+				show_toast(Strings.t("no_pigeons") % uname, 3.0)
+				return false
+		"flare":
+			if int(u.get("flares", 0)) <= 0:
+				show_toast(Strings.t("no_flares") % uname, 3.0)
+				return false
 	var ok := OrderMenu.perform(item, _selected, _channel, comms, ctx)
 	if ok:
+		match cmd:
+			"reinforce": show_toast(Strings.t("sent_reserve") % [uname, battle.reserve_left], 3.0)
+			"pigeon": show_toast(Strings.t("sent_pigeon") % [uname, int(u["pigeons"])], 3.0)
+			"flare":
+				show_toast(Strings.t("sent_flare") % [uname, int(u["flares"])], 3.0)
+				var fp := comms.position_of(_selected, comms.sim.now)
+				for o: Dictionary in comms.observers:
+					if fp.distance_to(o["pos"]) <= Battle.FLARE_SEEN:
+						fx.flare(_ground(fp))
+						break
 		_refresh_card()
 	return ok
 
@@ -1061,7 +1087,14 @@ func close_briefing() -> void:
 func _build_drawer_contents() -> void:
 	# Plan de ataque (solo antes de la hora cero; luego queda como consulta)
 	_build_plan_tab()
-	drawer.add_tab("plan", Strings.t("tab_plan"), _plan_box)
+	# El plan ya no cabe en 720 px: se desplaza con el dedo
+	var plan_scroll := ScrollContainer.new()
+	plan_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	plan_scroll.custom_minimum_size = Vector2(454, 660)
+	plan_scroll.scroll_deadzone = 12
+	_plan_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	plan_scroll.add_child(_plan_box)
+	drawer.add_tab("plan", Strings.t("tab_plan"), plan_scroll)
 
 	# Reportes
 	tray.comms = comms
@@ -1247,6 +1280,41 @@ func _build_plan_tab() -> void:
 		_plan_widgets.append(b)
 		lrow.add_child(b)
 	_plan_box.add_child(lrow)
+	var rl := Label.new()
+	_tr.append([rl, "plan_rushes"])
+	_plan_box.add_child(rl)
+	var rrow := HBoxContainer.new()
+	for id in comms.units:
+		if not comms.is_friendly(id):
+			continue
+		var uid: StringName = id
+		var b := _btn(comms.units[id]["name"], func() -> void: pass, true, null, 130.0, 46.0)
+		b.toggled.connect(func(on: bool) -> void:
+			comms.command(&"plan_rushes", {"unit": uid, "on": on})
+			_refresh_plan())
+		b.set_meta("rushes", uid)
+		_plan_widgets.append(b)
+		rrow.add_child(b)
+	_plan_box.add_child(rrow)
+	var sl := Label.new()
+	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sl.custom_minimum_size = Vector2(430, 0)
+	_tr.append([sl, "plan_support"])
+	_plan_box.add_child(sl)
+	var srow := HBoxContainer.new()
+	for sid in battle.sectors:
+		var sector: StringName = sid
+		for kind in ["smoke", "wire_fire"]:
+			var k: String = kind
+			var b := _btn("", func() -> void: pass, true, null, 104.0, 46.0)
+			b.toggled.connect(func(on: bool) -> void:
+				comms.command(StringName("plan_" + k), {"sector": sector, "on": on})
+				_refresh_plan())
+			b.set_meta(k, sector)
+			b.add_theme_font_size_override("font_size", 15)
+			_plan_widgets.append(b)
+			srow.add_child(b)
+	_plan_box.add_child(srow)
 	_plan_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_plan_info.custom_minimum_size = Vector2(430, 0)
 	_plan_box.add_child(_plan_info)
@@ -1286,6 +1354,16 @@ func _refresh_plan() -> void:
 			var lid: StringName = b.get_meta("lie_out")
 			b.disabled = locked or comms.sim.now >= Battle.LIE_OUT_AT
 			b.set_pressed_no_signal(bool(battle.plan["lie_out"].get(lid, false)))
+		elif b.has_meta("rushes"):
+			b.set_pressed_no_signal(bool(battle.plan["rushes"].get(b.get_meta("rushes"), false)))
+		elif b.has_meta("smoke"):
+			var ss: StringName = b.get_meta("smoke")
+			b.text = Strings.t("smoke_s") % ("S" + Strings.t("sector_" + String(ss)).get_slice(" ", 1))
+			b.set_pressed_no_signal(bool(battle.plan["smoke"].get(ss, false)))
+		elif b.has_meta("wire_fire"):
+			var ws: StringName = b.get_meta("wire_fire")
+			b.text = Strings.t("wire_s") % ("S" + Strings.t("sector_" + String(ws)).get_slice(" ", 1))
+			b.set_pressed_no_signal(bool(battle.plan["wire_fire"].get(ws, false)))
 		elif b.has_meta("assault"):
 			var uid: StringName = b.get_meta("assault")
 			b.set_pressed_no_signal(bool(battle.plan["assault"].get(uid, comms.units[uid].get("assault", false))))
@@ -1295,7 +1373,13 @@ func _refresh_plan() -> void:
 	var info: PackedStringArray = []
 	for sid in battle.sectors:
 		var s: Dictionary = battle.sectors[sid]
-		info.append("%s — %s" % [Strings.t("sector_" + String(sid)), Strings.t("plan_info") % [int(s["shells"]), "%d %%" % int(round(float(s["wire"]) * 100.0))]])
+		var wire_pct := int(round(float(s["wire"]) * 100.0))
+		var wire_txt := "%d %%" % wire_pct
+		var shells := int(s["shells"])
+		if not battle.started and battle.plan["wire_fire"].get(sid, false) and shells > 0:
+			wire_txt = Strings.t("plan_wire_more") % [wire_pct, int(round(maxf(0.05, float(s["wire"]) - Battle.WIRE_FIRE_CUT) * 100.0))]
+			shells -= 1
+		info.append("%s — %s" % [Strings.t("sector_" + String(sid)), Strings.t("plan_info") % [shells, wire_txt]])
 	_plan_info.text = "\n".join(info)
 	_plan_locked.visible = locked
 

@@ -33,6 +33,8 @@ var _mg_sound: Dictionary = {}  # sector -> segundos hasta la próxima ráfaga a
 var _snd_rng := RandomNumberGenerator.new()
 var _rifle_timer: float = 0.3
 var rifles: int = 0
+var _smoke_timers: Dictionary = {}
+var smoke_puffs: int = 0
 
 
 func _init() -> void:
@@ -75,6 +77,19 @@ func step(delta: float) -> void:
 						fired += 1
 						if audio != null:
 							audio.gun(_ground(g["pos"]), heavy)
+	# Cortina de humo: nubes blancas que cruzan tierra de nadie con el viento
+	for sid in battle.sectors:
+		if not battle.smoke_active(sid):
+			continue
+		_smoke_timers[sid] = float(_smoke_timers.get(sid, 0.0)) - delta
+		if _smoke_timers[sid] > 0.0:
+			continue
+		_smoke_timers[sid] = _rng.randf_range(0.3, 0.6) / maxf(rate, 0.05)
+		var sc: Dictionary = battle.sectors[sid]
+		var sp := Vector2(_rng.randf_range(float(sc["brit_x"]) + 20.0, float(sc["german_x"]) - 30.0), _rng.randf_range(float(sc["z0"]), float(sc["z1"])))
+		if _near_camera(sp):
+			fx.smoke_screen(_ground(sp, 2.0), _rng.randf_range(80.0, 120.0))
+			smoke_puffs += 1
 	if battle.counter_barrage_active():
 		_counter_timer -= delta
 		if _counter_timer <= 0.0:

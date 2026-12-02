@@ -6,7 +6,7 @@ extends Node3D
 
 const SHADER := preload("res://view/fx_puff.gdshader")
 
-enum Kind { FLASH = 0, SMOKE = 1, DIRT = 2, CHALK = 3 }
+enum Kind { FLASH = 0, SMOKE = 1, DIRT = 2, CHALK = 3, SCREEN = 4 }
 
 ## Multiplica cuántas bocanadas lleva cada efecto (los niveles de calidad bajos dibujan menos).
 var density: float = 1.0
@@ -136,6 +136,19 @@ func mine_blast(pos: Vector3) -> void:
 	for k in 12:
 		puff(Kind.SMOKE, pos + Vector3(_rng.randf_range(-15, 15), 8.0, _rng.randf_range(-15, 15)), _rng.randf_range(80.0, 130.0),
 			_rng.randf_range(60.0, 90.0), 0.4 + k * 0.5, _rng.randf_range(30.0, 70.0), Vector2(6.0, 2.0) + Vector2(_rng.randf_range(-2, 2), _rng.randf_range(-2, 2)))
+
+
+## Una bocanada de la cortina de humo: blanca, baja, ancha y que deriva con el viento.
+func smoke_screen(pos: Vector3, size: float) -> void:
+	puff(Kind.SCREEN, pos, size, _rng.randf_range(22.0, 30.0), 0.0, _rng.randf_range(6.0, 14.0), Vector2(_rng.randf_range(30.0, 50.0), _rng.randf_range(5.0, 15.0)))
+
+
+## Bengala: un punto de luz que sube, cuelga y cae despacio, con su rastro de humo.
+func flare(pos: Vector3) -> void:
+	puff(Kind.FLASH, pos + Vector3(0, 4, 0), 7.0, 7.0, 0.0, 90.0, Vector2(6.0, 2.0))
+	puff(Kind.FLASH, pos + Vector3(0, 4, 0), 16.0, 7.0, 0.0, 90.0, Vector2(6.0, 2.0))
+	for k in 5:
+		puff(Kind.SMOKE, pos + Vector3(0, 4 + k * 16, 0), 5.0, 14.0, 0.3 + k * 0.4, 12.0, Vector2(8.0, 3.0))
 
 
 ## Fogonazo diminuto de una ametralladora o un fusil (se ve parpadear la trinchera enemiga).

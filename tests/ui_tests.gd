@@ -311,8 +311,8 @@ func test_radial() -> void:
 	check(ok, "radial: cada entrada se encuentra apuntando a su ángulo (2 a 6 entradas)")
 
 	var tree := RadialMenu.build_tree()
-	check(tree.size() == 5 and tree[2]["label"] == OrderMenu.label(OrderMenu.categories()[2]) and tree[2]["children"].size() == 4,
-		"radial: el árbol sale de los datos del menú (5 categorías, 4 órdenes de infantería)")
+	check(tree.size() == 5 and tree[2]["label"] == OrderMenu.label(OrderMenu.categories()[2]) and tree[2]["children"].size() == 7,
+		"radial: el árbol sale de los datos del menú (5 categorías, 7 órdenes de infantería)")
 
 	# Gesto continuo: mantener, arrastrar hacia Infantería (entra), arrastrar hacia Avanzar y soltar
 	var r := RadialMenu.new()
@@ -324,7 +324,7 @@ func test_radial() -> void:
 	r.open_finger(Vector2(640, 360), 0)
 	check(r.is_open() and r.level() == 0, "radial: se abre con las categorías")
 	r._input(_drag(0, r.center() + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 140.0))
-	check(r.level() == 1 and r.entries().size() == 4, "radial: llegar al borde hacia «Infantería» entra en su submenú")
+	check(r.level() == 1 and r.entries().size() == 7, "radial: llegar al borde hacia «Infantería» entra en su submenú")
 	var at_inf := r.center()
 	check(at_inf.distance_to(Vector2(640, 360)) > 50.0, "radial: el submenú se recentra bajo el dedo")
 	var up := at_inf + Vector2(0, -140.0)
@@ -343,7 +343,7 @@ func test_radial() -> void:
 	r._input(_touch(0, false, hover))
 	check(r.is_open() and r.level() == 1, "radial: soltar sobre una categoría abre su submenú y queda abierto")
 	var c1 := r.center()
-	r._input(_touch(3, true, c1 + Vector2.from_angle(RadialMenu.angle_of(2, 4)) * 110.0))
+	r._input(_touch(3, true, c1 + Vector2.from_angle(RadialMenu.angle_of(2, 7)) * 110.0))
 	check(chosen == ["hold"] and not r.is_open(), "radial (toque): tocar «Mantener» la elige")
 	# Modo toque: atrás y cierre
 	r.open_tap(Vector2(640, 360))
