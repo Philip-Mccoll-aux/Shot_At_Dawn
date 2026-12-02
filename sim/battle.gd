@@ -787,6 +787,21 @@ func _capture(sid: StringName, id: StringName) -> void:
 	comms.report(id, &"captured")
 	events.append({"t": sim.now, "kind": &"captured", "unit": id, "pos": comms.position_of(id, sim.now), "sector": sid})
 	sim.schedule(COUNTERATTACK_AFTER, &"counterattack", {"sector": sid, "captured_at": sim.now})
+	_support_follows(sid, id)
+
+
+## Relevo: el batallón de apoyo del sector, si está quieto y entero, sale por su cuenta hacia la trinchera
+## tomada (sin esperar órdenes: el mando no lo sabría hasta mucho después). Solo en el frente real
+## (las unidades con `kind` support).
+func _support_follows(sid: StringName, taker: StringName) -> void:
+	for oid in comms.units:
+		var o: Dictionary = comms.units[oid]
+		if oid == taker or o.get("kind", &"") != &"support" or o.get("sector", &"") != sid:
+			continue
+		if o["status"] != &"holding" or o.get("routed", false) or int(o["strength"]) <= 0:
+			continue
+		comms.move_unit(oid, o["objective"], &"advancing")
+		events.append({"t": sim.now, "kind": &"support_up", "unit": oid, "pos": comms.position_of(oid, sim.now), "sector": sid})
 
 
 ## Una hora después de perder la trinchera, los alemanes contraatacan. Solo resiste una guarnición fuerte.

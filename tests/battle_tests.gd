@@ -33,6 +33,7 @@ func run() -> int:
 	test_routes_and_gaps()
 	test_stretchers()
 	test_route_order()
+	test_support_follows()
 	completed = true
 	return failed
 
@@ -630,3 +631,14 @@ func test_route_order() -> void:
 	b.comms.command(&"order", {"unit": id, "kind": &"hold", "channel": &"wire"})
 	b.sim.run_until(Battle.ZERO_HOUR + 40)
 	check((u["route"] as Array).is_empty() and u["status"] == &"holding", "una orden nueva anula la ruta que quedaba")
+
+
+func test_support_follows() -> void:
+	var b := DemoScenario.build_somme(1916)
+	var sup: Dictionary = b.comms.units[&"bn10"]
+	check(sup["status"] == &"holding", "el apoyo empieza quieto")
+	b._capture(&"s5", &"bn5")
+	check(sup["status"] == &"advancing" and b.events.any(func(e: Dictionary) -> bool: return e["kind"] == &"support_up"),
+		"al tomarse la trinchera el batallón de apoyo del sector sale a relevar")
+	var other: Dictionary = b.comms.units[&"bn9"]
+	check(other["status"] == &"holding", "los apoyos de otros sectores no se mueven")

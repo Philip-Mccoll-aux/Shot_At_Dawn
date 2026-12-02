@@ -1271,7 +1271,8 @@ func _build_drawer_contents() -> void:
 	_card_label.custom_minimum_size = Vector2(430, 0)
 	unit_box.add_child(_card_label)
 	var ug := ButtonGroup.new()
-	var urow := HBoxContainer.new()
+	var urow := HFlowContainer.new()
+	urow.custom_minimum_size = Vector2(440, 0)
 	for id in comms.units:
 		var uid: StringName = id
 		if not comms.is_friendly(id):
@@ -1296,7 +1297,13 @@ func _build_drawer_contents() -> void:
 	var rbtn := _tr_btn("route_battle", func() -> void:
 		open_route_editor(), false, null, 300.0, 52.0)
 	unit_box.add_child(rbtn)
-	drawer.add_tab("unit", Strings.t("tab_unit"), unit_box)
+	var unit_scroll := ScrollContainer.new()
+	unit_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	unit_scroll.custom_minimum_size = Vector2(454, 660)
+	unit_scroll.scroll_deadzone = 12
+	unit_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	unit_scroll.add_child(unit_box)
+	drawer.add_tab("unit", Strings.t("tab_unit"), unit_scroll)
 
 	# Frentes
 	var fbox := VBoxContainer.new()

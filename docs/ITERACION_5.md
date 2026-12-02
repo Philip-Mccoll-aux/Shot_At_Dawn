@@ -77,3 +77,7 @@ calidad Alta; **146 y 63 k en calidad Baja**, que ahora acorta el alcance de los
 - Medir en la Pi (el coste de 12 batallones y el nuevo mapa).
 - IA de sección: buscar cráteres, tirarse al suelo por iniciativa, relevos entre olas.
 - (Hecho) Rutas durante la batalla: Unidad → «Trazar ruta (orden)»; viajan por línea o corredor y pueden perderse.
+
+## Relevos y pulido de UI
+- Al capturar una trinchera, los batallones de apoyo del mismo sector que sigan en posición avanzan hacia su objetivo (`support_up`).
+- Los nombres de los cinco sectores están traducidos (Serre … Hawthorn Ridge) y las pestañas Unidad y Plan se desplazan con el dedo.
