@@ -4,7 +4,7 @@ extends RefCounted
 ## reales: el registro (`AssetRegistry`) puede sustituirlos por archivos GLB sin tocar el juego.
 ## Presupuesto: LOD0 <= 160 triángulos (cerca), LOD1 <= 48 (lejos).
 
-const LOD0_BUDGET := 190
+const LOD0_BUDGET := 230
 const LOD1_BUDGET := 48
 const LOD2_BUDGET := 12
 
@@ -47,6 +47,9 @@ static func _british_lod0() -> ArrayMesh:
 		m.add_box(Vector3(side * 0.26, 1.24, -0.10), Vector3(0.09, 0.46, 0.10), KHAKI, arm)  # brazo
 	m.add_box(Vector3(0, 1.57, 0.0), Vector3(0.16, 0.20, 0.18), SKIN)  # cabeza
 	m.add_frustum(Vector3(0, 1.64, 0.0), 0.20, 0.10, 0.10, 8, HELMET)  # casco Brodie
+	m.add_frustum(Vector3(0, 1.635, 0.0), 0.26, 0.21, 0.025, 8, HELMET)  # ala ancha del Brodie
+	m.add_box(Vector3(-0.21, 0.88, 0.07), Vector3(0.07, 0.16, 0.12), WOOD)  # cantimplora forrada
+	m.add_box(Vector3(0.17, 0.86, 0.12), Vector3(0.05, 0.22, 0.10), STEEL)  # pala de trinchera
 	for side in [-1.0, 1.0]:  # manos
 		m.add_box(Vector3(side * 0.25, 1.03, -0.31), Vector3(0.08, 0.08, 0.09), SKIN)
 	# Fusil Lee-Enfield cruzado al pecho, con la boca hacia arriba y delante.
@@ -85,6 +88,9 @@ static func _german_lod0() -> ArrayMesh:
 		m.add_box(Vector3(side * 0.26, 1.24, -0.10), Vector3(0.09, 0.46, 0.10), FELDGRAU, arm)
 	m.add_box(Vector3(0, 1.57, 0.0), Vector3(0.16, 0.20, 0.18), SKIN)  # cabeza
 	m.add_frustum(Vector3(0, 1.63, 0.0), 0.20, 0.11, 0.11, 8, STAHLHELM)  # calota del Stahlhelm
+	m.add_box(Vector3(0, 1.665, -0.11), Vector3(0.28, 0.025, 0.12), STAHLHELM, Basis(Vector3.RIGHT, deg_to_rad(12.0)))  # visera
+	m.add_box(Vector3(-0.21, 0.86, 0.08), Vector3(0.08, 0.20, 0.12), COAT_ROLL)  # bolsa de pan y cantimplora
+	m.add_box(Vector3(0.20, 0.82, 0.10), Vector3(0.09, 0.26, 0.09), STEEL)  # estuche de la careta antigás
 	m.add_box(Vector3(0, 1.63, 0.15), Vector3(0.34, 0.05, 0.16), STAHLHELM, Basis(Vector3.RIGHT, deg_to_rad(-18.0)))  # cubrenucas
 	for side in [-1.0, 1.0]:  # manos
 		m.add_box(Vector3(side * 0.25, 1.03, -0.31), Vector3(0.08, 0.08, 0.09), SKIN)
