@@ -58,7 +58,60 @@ func _run() -> void:
 	# Orden de operaciones y plan
 	check(demo._briefing.visible and demo._speed == 0, "la partida empieza en pausa con la orden de operaciones")
 	demo.close_briefing()
-	check(not demo._briefing.visible and demo.drawer.active() == "plan", "«Preparar el plan» cierra la orden y abre el plan")
+	check(not demo._briefing.visible and demo.board.visible and demo.drawer.active() == "", "«Preparar el plan» cierra la orden y abre el tablero de guerra")
+	check(not demo._bar_panel.visible and not demo._row_panel.visible and not demo._zoom_box.visible and not demo.drawer.tabs_visible(),
+		"el tablero deja la pantalla libre: sin barra, sin cajones, sin botones de zoom")
+	var bd: WarBoard = demo.board
+	var bn5p: Vector2 = bd.piece_pos(&"bn5")
+	check(bd.board_rect().has_point(bn5p) and bd.hit_test(bn5p)[0] == &"unit" and bd.hit_test(bn5p)[1] == &"bn5", "cada batallón es una pieza sobre el tablero (%s en %s, golpea %s)" % [str(bn5p), str(bd.board_rect()), str(bd.hit_test(bn5p))])
+	check(bd.to_world(bd.to_screen(Vector2(1300.0, -500.0))).distance_to(Vector2(1300.0, -500.0)) < 0.01, "el tablero convierte píxeles y metros en los dos sentidos")
+	check(bd.piece_pos(&"bn1").x < bd.piece_pos(&"bn5").x and bd.piece_pos(&"bn11").y > bd.piece_pos(&"bn1").y, "el norte queda a la izquierda y la retaguardia abajo")
+	bd.tap(bn5p)
+	check(bd.selected_kind == &"unit" and bd.selected_id == &"bn5" and bd._panel.visible, "tocar una pieza la elige y abre su panel")
+	bd.tap(Vector2(560.0, 480.0))
+	check(bd.selected_kind == &"" or bd.selected_kind == &"unit", "tocar en vacío suelta la selección")
+	bd.deselect()
+	bd.select(&"unit", &"bn1")
+	var pills: Array = bd._panel.find_children("*", "Button", true, false)
+	var assault_pill: Button = pills[0]
+	assault_pill.button_pressed = false
+	check(demo.battle.plan["assault"][&"bn1"] == false, "el panel de la pieza programa si sale al ataque")
+	bd.select(&"unit", &"bn1")
+	(bd._panel.find_children("*", "Button", true, false)[0] as Button).button_pressed = true
+	check(demo.battle.plan["assault"][&"bn1"] == true, "y se vuelve a activar")
+	bd.select(&"unit", &"bn5")
+	bd.set_drawing(true)
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = bn5p
+	bd._gui_input(ev)
+	for i in range(1, 10):
+		var mv := InputEventMouseMotion.new()
+		mv.position = bn5p + Vector2(i * 5.0, -i * 12.0)
+		mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+		bd._gui_input(mv)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = bn5p + Vector2(45.0, -108.0)
+	bd._gui_input(up)
+	var route: Array = demo.battle.plan["routes"].get(&"bn5", [])
+	check(route.size() >= 2 and route.size() <= 8 and (route.back() as Vector2).x > 1105.0, "dibujar con el dedo sobre el tablero traza la ruta del batallón (%d puntos)" % route.size())
+	demo.comms.command(&"plan_route", {"unit": &"bn5", "points": []})
+	bd.deselect()
+	bd.select(&"art", &"s3")
+	var chips: Array = bd._panel.find_children("*", "Button", true, false)
+	check(chips.size() >= 7, "la artillería de un sector ofrece hora de la barrera, humo y alambrada (%d botones)" % chips.size())
+	(chips[3] as Button).pressed.emit()
+	check(int(demo.battle.sectors[&"s3"]["lift_at"]) == Battle.LIFT_CHOICES[3], "elegir una hora en la pieza de artillería cambia la barrera del sector")
+	demo.comms.command(&"plan_lift", {"sector": &"s3", "t": 5400})
+	bd.deselect()
+	bd.menu_requested.emit(Vector2(640, 360))
+	check(demo.radial.is_open() and demo.radial.tree.size() == 5, "el menú del tablero sale por el menú radial")
+	demo.radial.close()
+	check(demo.perform_item({"ui": "start"}) and demo._speed == 3, "«Empezar» del menú radial pone en marcha el reloj")
+	demo.set_speed(0)
 	var lift_btn: Button = null
 	var bn3_btn: Button = null
 	for w: Button in demo._plan_widgets:
@@ -108,16 +161,17 @@ func _run() -> void:
 	demo.open_orders_menu()
 	check(demo.radial.is_open() and demo.radial.level() == 0, "«Órdenes» abre el menú radial con las categorías")
 	var rc: Vector2 = demo.radial.center()
-	demo.radial._input(_touch(0, true, rc + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 110.0))
+	demo.radial._input(_touch(0, true, rc + Vector2.from_angle(RadialMenu.angle_of(2, demo.radial.tree.size())) * 110.0))
 	check(demo.radial.level() == 1, "tocar «Infantería» entra en su submenú")
 	demo.radial._input(_touch(0, true, demo.radial.center() + Vector2.from_angle(RadialMenu.angle_of(0, 4)) * 110.0))
 	check(demo.comms.sent_orders.size() == 1 and demo.comms.sent_orders[0]["kind"] == &"advance" and not demo.radial.is_open(),
 		"tocar «Avanzar» emite la orden a la unidad seleccionada y cierra el menú")
-	# Una opción «próximamente» no ordena
+	# Lo que aún no existe no aparece en el menú, y el menú trae las unidades y lo demás de la interfaz
 	demo.open_orders_menu()
-	demo.radial.enter(1)
-	demo.radial._input(_touch(0, true, demo.radial.center() + Vector2.from_angle(RadialMenu.angle_of(2, 3)) * 110.0))
-	check(demo.comms.sent_orders.size() == 1 and demo.radial.is_open(), "una opción «próximamente» no ordena ni cierra el menú")
+	var labels: Array = demo.radial.tree.map(func(e: Dictionary) -> String: return e["label"])
+	var art_kids: Array = (demo.radial.tree[1]["children"] as Array).map(func(k: Dictionary) -> String: return k["label"])
+	check(art_kids.size() == 2 and not art_kids.any(func(l: String) -> bool: return l.contains("Contrabater")), "el menú no muestra opciones «próximamente» (%s)" % str(art_kids))
+	check(labels.has(Strings.t("wb_menu_units")) and labels.has(Strings.t("wb_menu_view")), "el menú radial incluye las unidades y la vista (%s)" % str(labels))
 	demo.radial.close()
 
 	# Pulsación larga sobre el mapa con el dedo en marcha: se abre el radial y se elige «Mantener» arrastrando
@@ -126,7 +180,7 @@ func _run() -> void:
 	await create_timer(0.35).timeout
 	check(demo.radial.is_open(), "mantener un punto del mapa abre el menú radial bajo el dedo")
 	var c0: Vector2 = demo.radial.center()
-	demo.radial._input(_drag(5, c0 + Vector2.from_angle(RadialMenu.angle_of(2, 5)) * 140.0))
+	demo.radial._input(_drag(5, c0 + Vector2.from_angle(RadialMenu.angle_of(2, demo.radial.tree.size())) * 140.0))
 	var c1: Vector2 = demo.radial.center()
 	var hold_pos := c1 + Vector2.from_angle(RadialMenu.angle_of(2, 7)) * 140.0
 	demo.radial._input(_drag(5, hold_pos))

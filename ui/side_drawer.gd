@@ -38,10 +38,31 @@ func _init() -> void:
 	_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(_holder)
 	row.add_child(_panel)
+	var close_btn := Button.new()
+	close_btn.text = "✕"
+	close_btn.custom_minimum_size = Vector2(44, 44)
+	close_btn.anchor_left = 1.0
+	close_btn.anchor_right = 1.0
+	close_btn.offset_left = -48.0
+	close_btn.offset_right = -4.0
+	close_btn.offset_top = 4.0
+	close_btn.offset_bottom = 48.0
+	close_btn.z_index = 2
+	close_btn.pressed.connect(close)
+	_holder.add_child(close_btn)
 	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_column.add_theme_constant_override("separation", 6)
 	_column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	row.add_child(_column)
+
+
+## Las pestañas de la derecha se pueden esconder (la interfaz mínima las abre desde el menú radial).
+func set_tabs_visible(on: bool) -> void:
+	_column.visible = on
+
+
+func tabs_visible() -> bool:
+	return _column.visible
 
 
 func add_tab(id: String, text: String, content: Control) -> Button:

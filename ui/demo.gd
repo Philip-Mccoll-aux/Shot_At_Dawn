@@ -24,6 +24,7 @@ var messengers := MessengersView.new()
 var music := MusicPlayer.new()
 var end_screen := EndScreen.new()
 var radial := RadialMenu.new()
+var board := WarBoard.new()
 var drawer := SideDrawer.new()
 
 var _clock: float = 0.0
@@ -69,6 +70,13 @@ var _was_started := false
 var _speed_buttons: Array[Button] = []
 var _bar_buttons: Dictionary = {}
 var _bar_scroll: ScrollContainer
+var _bar_panel: Control
+var _row_panel: Control
+var _zoom_box: Control
+var _board_btn: Button
+var _menu_btn: Button
+var _warmed := false
+var minimal_hud := true  # --fullhud=1 las deja todas a la vista (pruebas y capturas)
 var _mine_shown := false
 var _shake: float = 0.0  # temblor de cámara (segundos que quedan)  # id -> botón de la barra de batallones (arriba)
 var _inbox_seen: int = 0  # informes ya avisados
@@ -151,6 +159,8 @@ func _ready() -> void:
 	_parse_test_args()
 	_ready_done = true
 	await world.warm_up()  # compila los shaders de cada nivel de detalle antes de que se vean
+	_warmed = true
+	_apply_hud()
 
 
 # ------------------------------------------------------------------ acciones (también las usan las pruebas)
@@ -176,6 +186,8 @@ func set_channel(ch: StringName) -> void:
 ## Ejecuta un elemento del menú sobre la unidad seleccionada. Las órdenes de artillería se refieren al
 ## sector del punto pulsado (o, si no lo hay, al de la unidad seleccionada).
 func perform_item(item: Dictionary) -> bool:
+	if item.has("ui"):
+		return _ui_action(item)
 	var ctx := {"point": _press_point}
 	var sector := _sector_at(_press_point) if _press_point != null else StringName(comms.units[_selected].get("sector", &""))
 	if sector != &"":
@@ -183,7 +195,12 @@ func perform_item(item: Dictionary) -> bool:
 	var cmd: String = item.get("action", {}).get("command", "")
 	var u: Dictionary = comms.units[_selected]
 	var uname: String = u["name"]
+	var sector_name := Strings.t("sector_" + String(sector)) if sector != &"" else ""
 	match cmd:  # recursos limitados: se avisa en vez de mandar una orden que no puede cumplirse
+		"fire_mission":
+			if sector != &"" and int(battle.sectors[sector]["shells"]) <= 0:
+				show_toast(Strings.t("no_shells") % sector_name, 3.0)
+				return false
 		"reinforce":
 			if battle.reserve_left <= 0:
 				show_toast(Strings.t("no_reserve"), 3.0)
@@ -199,6 +216,8 @@ func perform_item(item: Dictionary) -> bool:
 	var ok := OrderMenu.perform(item, _selected, _channel, comms, ctx)
 	if ok:
 		match cmd:
+			"lift_barrage": show_toast(Strings.t("sent_lift") % sector_name, 3.0)
+			"fire_mission": show_toast(Strings.t("sent_mission") % [sector_name, int(battle.sectors[sector]["shells"])], 3.5)
 			"reinforce": show_toast(Strings.t("sent_reserve") % [uname, battle.reserve_left], 3.0)
 			"pigeon": show_toast(Strings.t("sent_pigeon") % [uname, int(u["pigeons"])], 3.0)
 			"flare":
@@ -283,16 +302,127 @@ func _on_long_press(pos: Vector2, finger: int) -> void:
 		if near != &"":
 			select_unit(near)
 			_press_point = null  # pulsar sobre la unidad es elegirla, no un destino
-	radial.tree = RadialMenu.build_tree(_press_point != null)
+	radial.tree = _main_tree(_press_point != null)
+	radial.title = _radial_title()
 	drawer.close()
 	radial.open_finger(pos, finger)
 
 
 func open_orders_menu() -> void:
 	_press_point = null
-	radial.tree = RadialMenu.build_tree(false)
+	radial.tree = _main_tree(false)
+	radial.title = _radial_title()
 	drawer.close()
 	radial.open_tap(get_viewport().get_visible_rect().size * 0.5)
+
+
+## Qué se ve en el centro del menú radial: el sector al que apunta el dedo, o la unidad elegida.
+func _radial_title() -> String:
+	if _press_point != null:
+		return Strings.t("sector_" + String(_sector_at(_press_point)))
+	return String(comms.units[_selected]["name"])
+
+
+## Árbol del menú radial en batalla: las órdenes (data/menu.json), las unidades y lo demás de la interfaz.
+func _main_tree(has_point: bool) -> Array:
+	var tree: Array = []
+	for e: Dictionary in RadialMenu.build_tree(has_point):
+		var kids: Array = (e["children"] as Array).filter(func(k: Dictionary) -> bool: return not (k["item"] as Dictionary).has("soon"))
+		if not kids.is_empty():  # lo que aún no existe no se muestra
+			e["children"] = kids
+			tree.append(e)
+	var units: Array = []
+	for id in comms.units:
+		if comms.is_friendly(id):
+			units.append({"label": String(comms.units[id]["name"]), "enabled": true, "note": "", "item": {"ui": "unit", "id": id}})
+	tree.append({"label": Strings.t("wb_menu_units"), "enabled": true, "children": units})
+	var view: Array = [
+		{"label": Strings.t("tray"), "enabled": true, "note": "", "item": {"ui": "drawer", "tab": "reports"}},
+		{"label": Strings.t("tab_unit"), "enabled": true, "note": "", "item": {"ui": "drawer", "tab": "unit"}},
+		{"label": Strings.t("tab_fronts"), "enabled": true, "note": "", "item": {"ui": "drawer", "tab": "fronts"}},
+		{"label": Strings.t("tab_settings"), "enabled": true, "note": "", "item": {"ui": "drawer", "tab": "settings"}},
+		{"label": Strings.t("chan_chip") % Strings.t(String(&"runner" if _channel == &"wire" else &"wire")), "enabled": true, "note": "", "item": {"ui": "channel"}},
+		{"label": Strings.t("overview"), "enabled": true, "note": "", "item": {"ui": "overview"}},
+	]
+	if not battle.started:
+		view.append({"label": Strings.t("wb_menu_board"), "enabled": true, "note": "", "item": {"ui": "board"}})
+	tree.append({"label": Strings.t("wb_menu_view"), "enabled": true, "children": view})
+	return tree
+
+
+## Menú del tablero de guerra (pulsación larga o ☰ sobre el tablero).
+func _open_board_menu(at: Vector2) -> void:
+	var time_items: Array = []
+	for i in 4:
+		time_items.append({"label": Strings.t(["pause", "speed1", "speed10", "speed60"][i]), "enabled": true, "note": "", "item": {"ui": "speed", "i": i}})
+	radial.tree = [
+		{"label": Strings.t("wb_menu_start"), "enabled": true, "note": "", "item": {"ui": "start"}},
+		{"label": Strings.t("wb_menu_time"), "enabled": true, "children": time_items},
+		{"label": Strings.t("wb_menu_clear_routes"), "enabled": true, "note": "", "item": {"ui": "clear_routes"}},
+		{"label": Strings.t("wb_menu_view3d"), "enabled": true, "note": "", "item": {"ui": "view3d"}},
+		{"label": Strings.t("wb_menu_settings"), "enabled": true, "note": "", "item": {"ui": "drawer", "tab": "settings"}},
+	]
+	radial.title = Strings.t("wb_title").get_slice(" · ", 0)
+	radial.open_tap(at)
+
+
+## Acciones de la interfaz que se eligen desde el menú radial (no son órdenes de la simulación).
+func _ui_action(item: Dictionary) -> bool:
+	match String(item["ui"]):
+		"start":
+			set_speed(3)
+		"speed":
+			set_speed(int(item["i"]))
+		"clear_routes":
+			route_editor.clear_all()
+			board.queue_redraw()
+		"view3d":
+			close_board()
+		"board":
+			open_board()
+		"drawer":
+			drawer.visible = true
+			drawer.open(String(item["tab"]))
+		"unit":
+			focus_unit(StringName(item["id"]))
+			close_board()
+		"channel":
+			set_channel(&"runner" if _channel == &"wire" else &"wire")
+		"overview":
+			go_overview()
+	return true
+
+
+# ------------------------------------------------------------------ tablero de guerra e interfaz mínima
+
+func open_board() -> void:
+	if battle.started or battle.ended:
+		return
+	drawer.close()
+	radial.close()
+	board.open()
+	_apply_hud()
+
+
+func close_board() -> void:
+	board.close()
+	_apply_hud()
+
+
+## Lo único siempre a la vista es el reloj y el botón del menú: el resto sale del menú radial.
+func _apply_hud() -> void:
+	var on_board := board.visible
+	var full := not minimal_hud
+	_bar_panel.visible = full and not on_board
+	_row_panel.visible = full and not on_board
+	_zoom_box.visible = full and not on_board
+	joystick.visible = full and not on_board
+	_menu_btn.visible = not on_board
+	_board_btn.visible = not battle.started
+	drawer.set_tabs_visible(full and not on_board)
+	drawer.visible = full or drawer.is_open()
+	world.camera.set_process_unhandled_input(not on_board)
+	get_viewport().disable_3d = on_board and _warmed and _shot_path == ""
 
 
 ## Lo que el jugador sabe del estado de una unidad: la verdad si la ve; si no, el último informe.
@@ -667,6 +797,9 @@ func show_toast(text: String, secs: float = 4.0) -> void:
 func _check_milestones() -> void:
 	if battle.started and not _was_started:
 		_was_started = true
+		if board.visible:
+			close_board()
+		_apply_hud()
 		show_toast(Strings.t("zero_toast"))
 		audio.whistles(_whistle_points())
 		music.set_moment("batalla")
@@ -698,6 +831,8 @@ func _check_milestones() -> void:
 
 ## La mina: una columna de tierra enorme, un estampido que se siente y un cráter que queda.
 func _show_mine() -> void:
+	if board.visible:
+		close_board()  # la mina se ve en 3D
 	var c := battle.mine_pos
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1720
@@ -1122,6 +1257,7 @@ func _build_ui() -> void:
 	_bar_scroll.add_child(bar)
 	var bar_panel := _panel(_bar_scroll)
 	bar_panel.position = Vector2(492, 10)
+	_bar_panel = bar_panel
 	_root.add_child(bar_panel)
 
 	# Editor de rutas (se abre desde el plan)
@@ -1144,7 +1280,8 @@ func _build_ui() -> void:
 	drawer.changed.connect(func(a: String) -> void:
 		if a == "reports":
 			tray.mark_seen()
-			_update_tab_badges())
+			_update_tab_badges()
+		_apply_hud())
 
 	# Joystick pequeño y translúcido, abajo a la izquierda
 	joystick.custom_minimum_size = Vector2(130, 130)
@@ -1168,12 +1305,15 @@ func _build_ui() -> void:
 	_unit_chip = _btn("", func() -> void: drawer.toggle("unit"), false, null, 300.0, 56.0)
 	_unit_chip.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	row.add_child(_unit_chip)
+	_board_btn = _tr_btn("wb_menu_board", func() -> void: open_board(), false, null, 130.0, 56.0)
+	row.add_child(_board_btn)
 	var row_panel := _panel(row)
 	row_panel.anchor_top = 1.0
 	row_panel.anchor_bottom = 1.0
 	row_panel.offset_left = 10.0
 	row_panel.offset_top = -78.0
 	row_panel.offset_bottom = -10.0
+	_row_panel = row_panel
 	_root.add_child(row_panel)
 
 	# Zoom: tres niveles (botones + y −, y el nombre del nivel)
@@ -1193,6 +1333,7 @@ func _build_ui() -> void:
 	zoom.offset_right = -20.0
 	zoom.offset_top = -190.0
 	zoom.offset_bottom = -20.0
+	_zoom_box = zoom
 	_root.add_child(zoom)
 
 	# Aviso breve arriba al centro (hora cero, etc.)
@@ -1206,6 +1347,30 @@ func _build_ui() -> void:
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast.visible = false
 	_root.add_child(_toast)
+
+	# Tablero de guerra (la fase de plan, a pantalla completa por debajo de todo lo demás)
+	board.setup(self)
+	board.changed.connect(func() -> void:
+		_refresh_plan()
+		_redraw_routes())
+	board.menu_requested.connect(func(at: Vector2) -> void: _open_board_menu(at))
+	_root.add_child(board)
+	_root.move_child(board, 0)
+
+	# Botón del menú: lo único que queda a la vista abajo a la izquierda (lleva el aviso de informes)
+	_menu_btn = Button.new()
+	_menu_btn.text = "☰"
+	_menu_btn.custom_minimum_size = Vector2(60, 60)
+	_menu_btn.add_theme_font_size_override("font_size", 28)
+	_menu_btn.modulate.a = 0.75
+	_menu_btn.anchor_top = 1.0
+	_menu_btn.anchor_bottom = 1.0
+	_menu_btn.offset_left = 14.0
+	_menu_btn.offset_right = 74.0
+	_menu_btn.offset_top = -74.0
+	_menu_btn.offset_bottom = -14.0
+	_menu_btn.pressed.connect(func() -> void: open_orders_menu())
+	_root.add_child(_menu_btn)
 
 	# Menú radial (encima de todo)
 	radial.tree = RadialMenu.build_tree()
@@ -1252,7 +1417,10 @@ func _build_briefing() -> Control:
 func close_briefing() -> void:
 	if _briefing != null:
 		_briefing.visible = false
-	drawer.open("plan")
+	if battle.started:
+		drawer.open("plan")
+	else:
+		open_board()
 
 
 func _build_drawer_contents() -> void:
@@ -1579,6 +1747,10 @@ func _refresh_plan() -> void:
 func _update_tab_badges() -> void:
 	var n := tray.unread()
 	drawer.set_tab_text("reports", Strings.t("tray") + (" (%d)" % n if n > 0 else ""))
+	if _menu_btn != null:
+		_menu_btn.text = "☰" + ("  %d" % n if n > 0 else "")
+		_menu_btn.custom_minimum_size.x = 60.0 if n == 0 else 96.0
+		_menu_btn.offset_right = _menu_btn.offset_left + _menu_btn.custom_minimum_size.x
 
 
 func _toggle_lang() -> void:
@@ -1667,6 +1839,8 @@ func _parse_test_args() -> void:
 			a[kv[0]] = kv[1]
 	if a.has("lang"):
 		Strings.lang = a["lang"]
+	if a.has("fullhud"):
+		minimal_hud = false
 	if a.has("nobriefing") or a.has("shot") or a.has("perf-run") or a.has("stats"):
 		_briefing.visible = false
 	if a.has("script"):
@@ -1700,7 +1874,7 @@ func _parse_test_args() -> void:
 	if a.has("drawer"):
 		drawer.open(a["drawer"])
 	if a.has("radial"):
-		radial.open_tap(get_viewport().get_visible_rect().size * 0.5)
+		open_orders_menu()
 		if a["radial"] != "tap":
 			var ids: Array = OrderMenu.categories().map(func(c: Dictionary) -> String: return c["id"])
 			radial.enter(ids.find(a["radial"]))
@@ -1746,7 +1920,10 @@ func _parse_test_args() -> void:
 		_briefing.visible = true  # para capturar la orden de operaciones
 	if a.has("speed"):
 		set_speed(int(a["speed"]))
+	if a.has("board"):
+		open_board()
 	if a.has("shot"):
 		set_speed(0)
 		_shot_path = a["shot"]
 	_refresh_all()
+	_apply_hud()

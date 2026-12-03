@@ -88,3 +88,12 @@ calidad Alta; **146 y 63 k en calidad Baja**, que ahora acorta el alcance de los
 - El avance del relevo llega al jugador como informe (`support_up`), con su retraso de comunicaciones.
 - Modelos: Brodie con ala, cantimplora y pala (británicos); visera del Stahlhelm, bolsa de pan y estuche antigás (alemanes). Presupuesto LOD0 190 -> 230 triángulos (218 y 214 usados).
 - Marcas de impacto: cada obús cerca de la cámara deja una mancha oscura persistente (ScorchView, 260 en anillo, un solo MultiMesh).
+
+## Tablero de guerra e interfaz mínima
+- La fase de plan es ahora un **tablero de guerra** a pantalla completa (`ui/war_board.gd`): mapa esquemático visto desde arriba, con la línea de frente en horizontal (norte a la izquierda, británicos abajo, alemanes arriba), trincheras, alambrada con sus huecos, pueblos y caminos.
+- Cada batallón es una **pieza** (símbolo de infantería). La artillería de cada sector es otra pieza abajo (y la banda roja sobre la trinchera alemana es su zona de fuego), y la mina también. Se toca una pieza y aparece a su lado un panel pequeño: salir al ataque, a saltos, salir antes, **trazar ruta** (se dibuja con el dedo sobre el tablero), hora de levantar la barrera, **humo**, fuego sobre la alambrada y hora de la mina.
+- Las órdenes son las mismas `plan_*` de siempre, así que la simulación no cambia.
+- Todo lo global sale del **menú radial** (pulsación larga o botón ☰): empezar, tiempo, borrar rutas, ver en 3D, ajustes. En batalla el radial trae además Unidades y Ver (reportes, unidad, frentes, ajustes, canal, vista general, tablero). Ya no se muestran siempre la barra de batallones, los cajones, los botones de zoom ni el joystick (`--fullhud=1` los devuelve).
+- Mientras el tablero está abierto se apaga el dibujado 3D (menos carga en la Pi). Se cierra solo con la mina (07:20/07:28) y con la hora cero.
+- La ruta se dibuja con eventos de toque propios y la cámara 3D no recibe entrada mientras tanto (antes el dedo también movía la cámara y el trazo salía mal).
+- Artillería en batalla: «Levantar barrera» y «Misión de fuego» actúan sobre el sector bajo el dedo (o el de la unidad elegida), el centro del radial lo dice y sale un aviso con el sector.
