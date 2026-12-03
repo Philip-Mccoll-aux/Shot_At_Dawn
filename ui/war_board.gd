@@ -70,7 +70,7 @@ func setup(d: Node) -> void:
 	_origin = Vector2(AREA.position.x + (AREA.size.x - used.x) * 0.5, AREA.end.y - (AREA.size.y - used.y) * 0.5)
 	_relief = _make_relief()
 	_hint.add_theme_font_size_override("font_size", 17)
-	_hint.add_theme_color_override("font_color", Color(0.15, 0.12, 0.08, 0.8))
+	_hint.add_theme_color_override("font_color", Color(0.85, 0.80, 0.62, 0.95))
 	_hint.text = Strings.t("wb_hint")
 	_hint.position = Vector2(500.0, 52.0)
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
