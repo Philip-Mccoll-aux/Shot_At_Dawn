@@ -330,6 +330,8 @@ func _main_tree(has_point: bool) -> Array:
 		var kids: Array = (e["children"] as Array).filter(func(k: Dictionary) -> bool: return not (k["item"] as Dictionary).has("soon"))
 		if not kids.is_empty():  # lo que aún no existe no se muestra
 			e["children"] = kids
+			if kids[0]["item"].get("action", {}).get("kind", "") == "advance":  # la infantería traza rutas a dedo
+				kids.append({"label": Strings.t("route_battle"), "enabled": true, "note": "", "item": {"ui": "route"}})
 			tree.append(e)
 	var units: Array = []
 	for id in comms.units:
@@ -380,6 +382,8 @@ func _ui_action(item: Dictionary) -> bool:
 			close_board()
 		"board":
 			open_board()
+		"route":
+			open_route_editor()
 		"drawer":
 			drawer.visible = true
 			drawer.open(String(item["tab"]))

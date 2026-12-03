@@ -24,6 +24,7 @@ var _hint := Label.new()
 var _mode_btn: Button
 var _buttons: Dictionary = {}
 var _group := ButtonGroup.new()
+var _use_touch := false  # si llegan toques de verdad se ignora el ratón emulado
 
 
 func _ready() -> void:
@@ -102,6 +103,7 @@ func _place_bar() -> void:
 
 func close() -> void:
 	visible = false
+	demo.world.camera.set_process_unhandled_input(true)
 	_stroke.clear()
 	_line.clear_points()
 	closed.emit()
@@ -117,6 +119,7 @@ func select(id: StringName) -> void:
 
 func set_drawing(on: bool) -> void:
 	drawing = on
+	demo.world.camera.set_process_unhandled_input(not (on and visible))
 	mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
 	_mode_btn.set_pressed_no_signal(not on)
 	_mode_btn.text = Strings.t("route_draw") if not on else Strings.t("route_move")
@@ -150,18 +153,43 @@ func clear_all() -> void:
 func _gui_input(event: InputEvent) -> void:
 	if not drawing or unit == &"":
 		return
-	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-		var mb := event as InputEventMouseButton
-		if mb.pressed:
-			_stroke.clear()
-			_line.clear_points()
-			_add_point(mb.position, true)
-		else:
-			_finish()
-		accept_event()
+	# Toques de verdad (pantalla táctil) o ratón; el ratón que Godot emula a partir del toque se ignora
+	var pos := Vector2.ZERO
+	var press := false
+	var release := false
+	var move := false
+	if event is InputEventScreenTouch:
+		_use_touch = true
+		pos = (event as InputEventScreenTouch).position
+		press = (event as InputEventScreenTouch).pressed
+		release = not press
+	elif event is InputEventScreenDrag:
+		pos = (event as InputEventScreenDrag).position
+		move = true
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		if _use_touch and (event as InputEventMouseButton).device == InputEvent.DEVICE_ID_EMULATION:
+			accept_event()
+			return
+		pos = (event as InputEventMouseButton).position
+		press = (event as InputEventMouseButton).pressed
+		release = not press
 	elif event is InputEventMouseMotion and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT != 0:
-		_add_point((event as InputEventMouseMotion).position, false)
-		accept_event()
+		if _use_touch and (event as InputEventMouseMotion).device == InputEvent.DEVICE_ID_EMULATION:
+			accept_event()
+			return
+		pos = (event as InputEventMouseMotion).position
+		move = true
+	else:
+		return
+	accept_event()
+	if press:
+		_stroke.clear()
+		_line.clear_points()
+		_add_point(pos, true)
+	elif move:
+		_add_point(pos, false)
+	elif release:
+		_finish()
 
 
 func _add_point(screen: Vector2, first: bool) -> void:
