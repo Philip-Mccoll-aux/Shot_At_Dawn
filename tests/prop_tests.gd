@@ -23,12 +23,23 @@ func run() -> int:
 	test_terrain_tricks()
 	test_surround_and_sky()
 	test_bodies()
+	test_scorch()
 	completed = true
 	return failed
 
 
 func _luminance(c: Color) -> float:
 	return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+
+
+func test_scorch() -> void:
+	var sv := ScorchView.new()
+	var tex := ImageTexture.create_from_image(Image.create(4, 4, false, Image.FORMAT_RF))
+	sv.setup(tex, Rect2(0, 0, 100, 100))
+	for k in ScorchView.MAX_MARKS + 40:
+		sv.add_mark(Vector2(k % 90, k % 70))
+	check(sv.mark_count() == ScorchView.MAX_MARKS, "las marcas de impacto se quedan en el tope y reciclan las más viejas")
+	sv.free()
 
 
 func test_models() -> void:
